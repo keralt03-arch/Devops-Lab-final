@@ -1,0 +1,12 @@
+root = true
+
+[*.h]
+# Unreal Engine naming conventions for header files
+unreal_engine_naming_checker_enabled = true
+
+[*.cpp]
+# Unreal Engine naming conventions for source files
+unreal_engine_naming_checker_enabled = true
+
+[*.uproperty]
+unreal_engine_naming_checker_enabled = true

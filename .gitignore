@@ -1,0 +1,49 @@
+# Visual Studio / Rider / IDE files
+.vs/
+.vscode/
+.idea/
+.vsconfig
+*.VC.db
+*.VC.opendb
+*.opensdf
+*.sdf
+*.cachefile
+*.suo
+*.sln
+*.slnx
+*.user
+*.userprefs
+*.csproj
+
+# Unreal Engine generated & local caches
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+Releases/
+Trace.uba
+*.log
+
+# Plugin generated & build artifacts
+Plugins/*/Binaries/
+Plugins/*/Intermediate/
+Plugins/*/Saved/
+
+# Compiled binaries & debug symbols
+*.dll
+*.exe
+*.pdb
+*.lib
+*.exp
+*.obj
+*.target
+*.modules
+*.version
+
+# OS & misc
+Thumbs.db
+.DS_Store
+Desktop.ini
+__pycache__/
+*.pyc
