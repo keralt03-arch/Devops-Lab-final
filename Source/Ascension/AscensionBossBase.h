@@ -24,6 +24,7 @@ UENUM(BlueprintType)
 enum class EBossState : uint8
 {
 	Dormant            UMETA(DisplayName="Dormant"),
+	IntroReveal        UMETA(DisplayName="Intro Reveal"),
 	IdleRecover        UMETA(DisplayName="Idle Recover"),
 	TelegraphShockwave UMETA(DisplayName="Telegraph Shockwave"),
 	ShockwaveActive    UMETA(DisplayName="Shockwave Active"),
@@ -61,11 +62,29 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Boss|Encounter")
 	void ResetBoss();
 
+	UFUNCTION(BlueprintCallable, Category="Boss|Encounter")
+	void ResetBossForFullReplay();
+
+	UFUNCTION(BlueprintCallable, Category="Boss|Encounter")
+	void SkipIntroReveal();
+
 	UFUNCTION(BlueprintPure, Category="Boss|State")
 	EBossState GetBossState() const { return CurrentState; }
 
 	UFUNCTION(BlueprintPure, Category="Boss|State")
 	bool IsEncounterActive() const { return CurrentState != EBossState::Dormant && CurrentState != EBossState::Defeated; }
+
+	UFUNCTION(BlueprintPure, Category="Boss|State")
+	bool IsInvulnerable() const
+	{
+		return CurrentState == EBossState::Dormant
+			|| CurrentState == EBossState::IntroReveal
+			|| CurrentState == EBossState::Defeated
+			|| (bInvulnerableDuringPhaseTransition && CurrentState == EBossState::PhaseTransition);
+	}
+
+	UFUNCTION(BlueprintPure, Category="Boss|State")
+	bool HasPlayedIntro() const { return bHasPlayedIntro; }
 
 	UFUNCTION(BlueprintPure, Category="Boss|State")
 	bool IsDefeated() const { return CurrentState == EBossState::Defeated; }
@@ -96,6 +115,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Identity")
 	FText BossDisplayName = NSLOCTEXT("Ascension", "DemoBossName", "AEGIS CONSTRUCT");
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Identity")
+	FText BossSubtitleText = NSLOCTEXT("Ascension", "DemoBossSubtitle", "APEX FACILITY GUARDIAN");
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Health", meta=(ClampMin="100.0"))
 	float MaxHealth = 1200.0f;
 
@@ -105,8 +127,23 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Health", meta=(ClampMin="0.1", ClampMax="0.9"))
 	float Phase2HealthFraction = 0.5f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Health")
+	bool bInvulnerableDuringPhaseTransition = false;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Encounter")
 	bool bStartDormant = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Intro", meta=(ClampMin="1.0", Units="s"))
+	float IntroRevealDuration = 3.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Intro", meta=(ClampMin="0.2", Units="s"))
+	float IntroMinSkipTime = 0.6f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Intro", meta=(ClampMin="0.3", Units="s"))
+	float IntroPostRevealGraceDuration = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Intro", meta=(ClampMin="100.0", Units="cm"))
+	float IntroSubmergeDepth = 420.0f;
 
 	// --- Tracking & Cadence ---
 
@@ -220,8 +257,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Audio")
 	TObjectPtr<USoundBase> DefeatSFX = nullptr;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Audio")
+	TObjectPtr<USoundBase> IntroRiseSFX = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Audio")
+	TObjectPtr<USoundBase> IntroArrivalSFX = nullptr;
+
 protected:
 	void EnterState(EBossState NewState);
+	void FinishIntroReveal();
 	void UpdateYawTracking(float DeltaTime, float SpeedMultiplier);
 	void UpdateShockwaveVisualRing(float Radius, float WallHeight, float RadialThickness, float GlowStrength, const FLinearColor& RingColor);
 	void UpdateBeamVisual(const FVector& WorldStart, float YawDeg, float ThicknessScale, float GlowStrength, const FLinearColor& BeamColor, FVector& OutWorldEnd);
@@ -292,6 +336,9 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> ActiveBeamAudioComp = nullptr;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> ActiveIntroAudioComp = nullptr;
+
 private:
 	FTransform InitialWorldTransform = FTransform::Identity;
 	FVector TopCoreClosedRelLocation = FVector(0.0f, 0.0f, 320.0f);
@@ -303,6 +350,9 @@ private:
 	int32 CurrentPhase = 1;
 	bool bTopCoreExposed = false;
 	bool bNextAttackIsBeam = false;
+	bool bHasPlayedIntro = false;
+	bool bIntroArrivalTriggered = false;
+	bool bUseIntroGraceCooldown = false;
 	float StateElapsed = 0.0f;
 	float HitFlashRemaining = 0.0f;
 

@@ -48,6 +48,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category="HUD|State")
 	void ShowCheckpointNotification(const FText& Message, float Duration = 2.2f);
 
+	UFUNCTION(BlueprintCallable, Category="HUD|Cinematic")
+	void SetCinematicRevealMode(bool bEnabled, const FText& TitleText = FText::GetEmpty(), const FText& SubtitleText = FText::GetEmpty());
+
+	UFUNCTION(BlueprintPure, Category="HUD|Cinematic")
+	bool IsCinematicRevealActive() const { return bCinematicRevealActive; }
+
 protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="HUD|Audio")
 	TObjectPtr<USoundBase> NormalHitSFX = nullptr;
@@ -66,6 +72,7 @@ private:
 	void DrawHitmarker(float CenterX, float CenterY, float WorldTime);
 	void DrawPlayerHealthBar(float ClipX, float ClipY, float CurrentHP, float MaxHP, float DeltaTime, float WorldTime);
 	void DrawBossHealthBar(float ClipX);
+	void DrawCinematicLetterbox(float ClipX, float ClipY);
 	void DrawCenteredBanner(float ClipX, float ClipY, const FString& Title, const FLinearColor& AccentColor);
 
 	// Hitmarker state
@@ -97,6 +104,14 @@ private:
 	FText CheckpointMessage;
 	double CheckpointNotificationStartRealTime = -100.0;
 	float CheckpointNotificationDuration = 2.2f;
+
+	// Cinematic boss reveal letterbox state
+	bool bCinematicRevealActive = false;
+	FText CinematicTitleText;
+	FText CinematicSubtitleText;
+	float CinematicBarAlpha = 0.0f;
+	float CinematicRevealElapsed = 0.0f;
+	float BossBarRevealAlpha = 1.0f;
 
 	bool bDemoComplete = false;
 };

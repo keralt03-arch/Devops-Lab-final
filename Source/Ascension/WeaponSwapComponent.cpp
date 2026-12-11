@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "WeaponSwapComponent.h"
+#include "AscensionCharacter.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Components/SceneComponent.h"
@@ -563,6 +564,14 @@ void UWeaponSwapComponent::NotifyWeaponFired(const UWeaponConfigDataAsset* Confi
 				Config->GroundKnockbackMinUpwardZ,
 				Config->GroundFrictionBypassTime,
 				Config->GroundKnockbackThreshold);
+		}
+		if (Config->SelfKnockbackImpulse >= 500.0f)
+		{
+			if (AAscensionCharacter* AscensionChar = Cast<AAscensionCharacter>(GetOwner()))
+			{
+				AscensionChar->TriggerCameraShake(1.3f, 0.22f);
+				AscensionChar->TriggerFOVImpulse(4.8f);
+			}
 		}
 	}
 }

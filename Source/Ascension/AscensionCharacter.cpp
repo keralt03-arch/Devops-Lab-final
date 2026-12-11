@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "AscensionCharacter.h"
+#include "AscensionBossBase.h"
 #include "AscensionHUD.h"
 #include "CombatTargetComponent.h"
 #include "Animation/AnimInstance.h"
@@ -332,6 +333,7 @@ void AAscensionCharacter::BeginPlay()
 void AAscensionCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	ClearHitstop();
+	SetBossCinematicState(false, nullptr);
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(RespawnTimerHandle);
@@ -352,10 +354,28 @@ void AAscensionCharacter::Tick(float DeltaSeconds)
 		return;
 	}
 
+	if (bInBossCinematic && CinematicFocusActor.IsValid())
+	{
+		if (APlayerController* PC = Cast<APlayerController>(GetController()))
+		{
+			const FVector CamLoc = FirstPersonCameraComponent->GetComponentLocation();
+			const FVector FocusPoint = CinematicFocusActor->GetActorLocation() + FVector(0.0f, 0.0f, 175.0f);
+			const FVector ToTarget = FocusPoint - CamLoc;
+			if (!ToTarget.IsNearlyZero())
+			{
+				FRotator DesiredAim = ToTarget.Rotation();
+				DesiredAim.Pitch = FMath::ClampAngle(DesiredAim.Pitch, -65.0f, 65.0f);
+				DesiredAim.Roll = 0.0f;
+				PC->SetControlRotation(FMath::RInterpTo(PC->GetControlRotation(), DesiredAim, DeltaSeconds, 5.5f));
+			}
+		}
+	}
+
 	const FParkourTuning& Tuning = ParkourComp != nullptr ? ParkourComp->GetTuning() : FParkourTuning();
  const bool bSliding = ParkourComp != nullptr && ParkourComp->IsSliding();
 	const float SpeedFOV = FMath::Clamp((GetCurrentSpeed2D() - Tuning.MaxWalkSpeed) * Tuning.SpeedFOVScale, 0.0f, Tuning.MaxAdditionalFOV);
-	const float TargetFOV = Tuning.BaseFieldOfView + SpeedFOV;
+	FOVImpulseOffset = FMath::FInterpTo(FOVImpulseOffset, 0.0f, DeltaSeconds, 8.5f);
+	const float TargetFOV = Tuning.BaseFieldOfView + SpeedFOV + FOVImpulseOffset;
 	SmoothedFieldOfView = FMath::FInterpTo(SmoothedFieldOfView, TargetFOV, DeltaSeconds, Tuning.CameraFOVInterpSpeed);
 	FirstPersonCameraComponent->SetFieldOfView(SmoothedFieldOfView);
 
@@ -368,9 +388,22 @@ void AAscensionCharacter::Tick(float DeltaSeconds)
 	CameraPunchRotation = FMath::RInterpTo(CameraPunchRotation, FRotator::ZeroRotator, DeltaSeconds, 14.0f);
 	SmoothedCameraOffsetRotation = FMath::RInterpTo(
 		SmoothedCameraOffsetRotation, TargetCameraOffsetRotation, DeltaSeconds, Tuning.CameraRollInterpSpeed);
+
+	FRotator ShakeOffset = FRotator::ZeroRotator;
+	if (CameraShakeRemaining > 0.0f && CameraShakeDuration > KINDA_SMALL_NUMBER)
+	{
+		CameraShakeRemaining = FMath::Max(0.0f, CameraShakeRemaining - DeltaSeconds);
+		const float Envelope = CameraShakeRemaining / CameraShakeDuration;
+		const float Mag = CameraShakeAmplitude * Envelope;
+		const double Now = FPlatformTime::Seconds();
+		ShakeOffset.Pitch = Mag * FMath::Sin(static_cast<float>(Now * 58.0));
+		ShakeOffset.Yaw = Mag * 0.75f * FMath::Cos(static_cast<float>(Now * 47.0));
+		ShakeOffset.Roll = Mag * 0.55f * FMath::Sin(static_cast<float>(Now * 73.0 + 1.1));
+	}
+
 	FirstPersonCameraComponent->ClearAdditiveOffset();
 	FirstPersonCameraComponent->AddAdditiveOffset(
-      FTransform(SmoothedCameraOffsetRotation + CameraPunchRotation, FVector::ZeroVector), 0.0f);
+      FTransform(SmoothedCameraOffsetRotation + CameraPunchRotation + ShakeOffset, FVector::ZeroVector), 0.0f);
 
 	FVector TargetCameraLocation = CameraBaseRelativeLocation;
 	const ACharacter* DefaultCharacter = GetClass() != nullptr ? GetClass()->GetDefaultObject<ACharacter>() : nullptr;
@@ -416,6 +449,8 @@ void AAscensionCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 	{
 		PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &AAscensionCharacter::WeaponReloadStarted);
 	}
+	PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AAscensionCharacter::SkipBossCinematicInput);
+	PlayerInputComponent->BindKey(EKeys::Enter, IE_Pressed, this, &AAscensionCharacter::SkipBossCinematicInput);
 
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent))
 	{
@@ -512,7 +547,7 @@ void AAscensionCharacter::LookInput(const FInputActionValue& Value)
 
 void AAscensionCharacter::DoAim(float Yaw, float Pitch)
 {
-	if (!bIsDead && GetController())
+	if (!bIsDead && !bInBossCinematic && GetController())
 	{
 		// pass the rotation inputs
 		AddControllerYawInput(Yaw);
@@ -526,7 +561,7 @@ void AAscensionCharacter::DoAim(float Yaw, float Pitch)
 
 void AAscensionCharacter::DoMove(float Right, float Forward)
 {
-	if (!bIsDead && GetController())
+	if (!bIsDead && !bInBossCinematic && GetController())
 	{
 		// pass the move inputs
 		AddMovementInput(GetActorRightVector(), Right);
@@ -536,6 +571,11 @@ void AAscensionCharacter::DoMove(float Right, float Forward)
 
 void AAscensionCharacter::DoJumpStart()
 {
+	if (bInBossCinematic)
+	{
+		SkipBossCinematicInput();
+		return;
+	}
 	if (bIsDead)
 	{
 		return;
@@ -556,7 +596,7 @@ void AAscensionCharacter::DoJumpEnd()
 
 void AAscensionCharacter::SlideInputStarted()
 {
-	if (!bIsDead && ParkourComp != nullptr)
+	if (!bIsDead && !bInBossCinematic && ParkourComp != nullptr)
 	{
 		ParkourComp->SetSlideInput(true);
 	}
@@ -572,7 +612,7 @@ void AAscensionCharacter::SlideInputEnded()
 
 void AAscensionCharacter::SprintInputStarted()
 {
-	if (!bIsDead && ParkourComp != nullptr)
+	if (!bIsDead && !bInBossCinematic && ParkourComp != nullptr)
 	{
 		ParkourComp->SetSprintInput(true);
 	}
@@ -588,7 +628,7 @@ void AAscensionCharacter::SprintInputEnded()
 
 void AAscensionCharacter::GrappleInputStarted()
 {
-	if (!bIsDead && ParkourComp != nullptr)
+	if (!bIsDead && !bInBossCinematic && ParkourComp != nullptr)
 	{
 		ParkourComp->FireGrappleHook();
 	}
@@ -604,7 +644,7 @@ void AAscensionCharacter::GrappleInputEnded()
 
 void AAscensionCharacter::WeaponFireStarted()
 {
-	if (!bIsDead && WeaponSwapComp != nullptr)
+	if (!bIsDead && !bInBossCinematic && WeaponSwapComp != nullptr)
 	{
 		WeaponSwapComp->HandleFirePressed();
 	}
@@ -620,6 +660,10 @@ void AAscensionCharacter::WeaponFireEnded()
 
 void AAscensionCharacter::WeaponReloadStarted()
 {
+	if (bInBossCinematic)
+	{
+		return;
+	}
 	bool bCanTriggerReplay = bIsDead;
 	if (!bCanTriggerReplay)
 	{
@@ -644,7 +688,7 @@ void AAscensionCharacter::WeaponReloadStarted()
 
 void AAscensionCharacter::WeaponInteractStarted()
 {
-	if (!bIsDead && WeaponSwapComp != nullptr)
+	if (!bIsDead && !bInBossCinematic && WeaponSwapComp != nullptr)
 	{
 		WeaponSwapComp->HandleInteractPressed();
 	}
@@ -652,7 +696,7 @@ void AAscensionCharacter::WeaponInteractStarted()
 
 void AAscensionCharacter::WeaponThrowStarted()
 {
-	if (!bIsDead && WeaponSwapComp != nullptr)
+	if (!bIsDead && !bInBossCinematic && WeaponSwapComp != nullptr)
 	{
 		WeaponSwapComp->HandleThrowPressed();
 	}
@@ -717,6 +761,18 @@ void AAscensionCharacter::HandlePlayerDeath()
 
 	bIsDead = true;
 	ClearHitstop();
+	SetBossCinematicState(false, nullptr);
+	CameraShakeRemaining = 0.0f;
+	CameraShakeAmplitude = 0.0f;
+	FOVImpulseOffset = 0.0f;
+
+	if (const APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (AAscensionHUD* HUD = Cast<AAscensionHUD>(PC->GetHUD()))
+		{
+			HUD->SetCinematicRevealMode(false);
+		}
+	}
 
 	if (ParkourComp != nullptr)
 	{
@@ -753,6 +809,7 @@ void AAscensionCharacter::RespawnAtCheckpoint()
 	}
 
 	ClearHitstop();
+	SetBossCinematicState(false, nullptr);
 	bIsDead = false;
 	CurrentHealth = MaxHealth;
 	NextAllowedMeleeTime = -100.0;
@@ -760,6 +817,9 @@ void AAscensionCharacter::RespawnAtCheckpoint()
 	CameraPunchRotation = FRotator::ZeroRotator;
 	TargetCameraRoll = 0.0f;
 	SmoothedCameraOffsetRotation = FRotator::ZeroRotator;
+	CameraShakeRemaining = 0.0f;
+	CameraShakeAmplitude = 0.0f;
+	FOVImpulseOffset = 0.0f;
 
 	if (ParkourComp != nullptr)
 	{
@@ -779,12 +839,67 @@ void AAscensionCharacter::RespawnAtCheckpoint()
 		PC->SetControlRotation(RespawnRot);
 		if (AAscensionHUD* HUD = Cast<AAscensionHUD>(PC->GetHUD()))
 		{
+			HUD->SetCinematicRevealMode(false);
 			HUD->SetDemoComplete(false);
 		}
 	}
 
 	OnHealthChanged.Broadcast(CurrentHealth, MaxHealth);
 	OnPlayerRespawned.Broadcast();
+}
+
+void AAscensionCharacter::SetBossCinematicState(bool bActive, AActor* FocusTarget)
+{
+	bInBossCinematic = bActive;
+	CinematicFocusActor = bActive ? FocusTarget : nullptr;
+	if (bActive)
+	{
+		if (ParkourComp != nullptr)
+		{
+			ParkourComp->ReleaseGrappleHook();
+			ParkourComp->SetSprintInput(false);
+			ParkourComp->SetSlideInput(false);
+		}
+		if (WeaponSwapComp != nullptr)
+		{
+			WeaponSwapComp->HandleFireReleased();
+		}
+	}
+}
+
+void AAscensionCharacter::TriggerCameraShake(float AmplitudeDeg, float DurationSeconds)
+{
+	if (DurationSeconds <= KINDA_SMALL_NUMBER || AmplitudeDeg <= KINDA_SMALL_NUMBER)
+	{
+		return;
+	}
+	if (CameraShakeRemaining <= KINDA_SMALL_NUMBER || AmplitudeDeg >= CameraShakeAmplitude)
+	{
+		CameraShakeAmplitude = AmplitudeDeg;
+		CameraShakeDuration = DurationSeconds;
+		CameraShakeRemaining = DurationSeconds;
+	}
+	else
+	{
+		CameraShakeRemaining = FMath::Max(CameraShakeRemaining, DurationSeconds);
+	}
+}
+
+void AAscensionCharacter::TriggerFOVImpulse(float DeltaFOV)
+{
+	FOVImpulseOffset = FMath::Clamp(FOVImpulseOffset + DeltaFOV, -10.0f, 12.0f);
+}
+
+void AAscensionCharacter::SkipBossCinematicInput()
+{
+	if (!bInBossCinematic)
+	{
+		return;
+	}
+	if (AAscensionBossBase* Boss = Cast<AAscensionBossBase>(CinematicFocusActor.Get()))
+	{
+		Boss->SkipIntroReveal();
+	}
 }
 
 void AAscensionCharacter::ToggleGodMode()
@@ -803,7 +918,7 @@ void AAscensionCharacter::ToggleGodMode()
 void AAscensionCharacter::MeleeInputStarted()
 {
 	UWorld* World = GetWorld();
-	if (bIsDead || ParkourComp == nullptr || World == nullptr)
+	if (bIsDead || bInBossCinematic || ParkourComp == nullptr || World == nullptr)
 	{
 		return;
 	}
@@ -951,6 +1066,8 @@ void AAscensionCharacter::MeleeInputStarted()
 	{
 		ParkourComp->LaunchFromMeleeBounce(Tuning.MeleeBounceUpwardBoost, Tuning.MeleeBounceForwardBoost);
 		TriggerHitstop(Tuning.MeleeHitstopDuration);
+		TriggerCameraShake(1.4f, 0.24f);
+		TriggerFOVImpulse(5.5f);
 	}
 	else if (bBounceSuppressedByCrouch && (ParkourComp->IsGrappling() || ParkourComp->IsGrappleExtending()))
 	{

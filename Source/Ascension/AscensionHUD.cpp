@@ -88,6 +88,7 @@ void AAscensionHUD::SetTrackedBoss(AActor* Boss, const FText& BossName, float Ph
 	TrackedBossActor = Boss;
 	TrackedBossName = BossName;
 	BossPhase2ThresholdPct = FMath::Clamp(Phase2ThresholdPct, 0.05f, 0.95f);
+	BossBarRevealAlpha = 0.0f;
 }
 
 void AAscensionHUD::UpdateBossHealth(float CurrentHP, float MaxHP, int32 Phase, const FText& StatusText)
@@ -105,6 +106,7 @@ void AAscensionHUD::ClearTrackedBoss()
 	TrackedBossStatusText = FText::GetEmpty();
 	BossCurrentHP = 0.0f;
 	BossPhase = 1;
+	BossBarRevealAlpha = 0.0f;
 }
 
 void AAscensionHUD::SetDemoComplete(bool bComplete)
@@ -122,6 +124,21 @@ void AAscensionHUD::ShowCheckpointNotification(const FText& Message, float Durat
 	CheckpointMessage = Message;
 	CheckpointNotificationDuration = FMath::Max(0.25f, Duration);
 	CheckpointNotificationStartRealTime = GetWorld()->GetRealTimeSeconds();
+}
+
+void AAscensionHUD::SetCinematicRevealMode(bool bEnabled, const FText& TitleText, const FText& SubtitleText)
+{
+	const bool bWasActive = bCinematicRevealActive;
+	bCinematicRevealActive = bEnabled;
+	if (bEnabled)
+	{
+		CinematicTitleText = TitleText;
+		CinematicSubtitleText = SubtitleText;
+		if (!bWasActive)
+		{
+			CinematicRevealElapsed = 0.0f;
+		}
+	}
 }
 
 void AAscensionHUD::DrawHUD()
@@ -172,119 +189,147 @@ void AAscensionHUD::DrawHUD()
 		}
 	}
 
-	DrawDamageVignette(Canvas->ClipX, Canvas->ClipY, RealTime);
-
-	FLinearColor ReticleColor(1.0f, 1.0f, 1.0f, 0.85f);
-	if (bIsGrappling)
+	const float SafeDelta = FMath::Clamp(DeltaTime, 0.0f, 0.1f);
+	const float TargetBarAlpha = bCinematicRevealActive ? 1.0f : 0.0f;
+	CinematicBarAlpha = FMath::FInterpConstantTo(CinematicBarAlpha, TargetBarAlpha, SafeDelta, 2.5f);
+	if (bCinematicRevealActive)
 	{
-		ReticleColor = FLinearColor(1.0f, 0.48f, 0.08f, 1.0f);
+		CinematicRevealElapsed += SafeDelta;
 	}
-	else if (bIsConnecting)
+	else if (CinematicBarAlpha <= KINDA_SMALL_NUMBER)
 	{
-		ReticleColor = FLinearColor(1.0f, 0.72f, 0.2f, 1.0f);
-	}
-	else if (bCanGrapple)
-	{
-		ReticleColor = FLinearColor(0.2f, 0.95f, 1.0f, 1.0f);
+		CinematicRevealElapsed = 0.0f;
+		CinematicTitleText = FText::GetEmpty();
+		CinematicSubtitleText = FText::GetEmpty();
 	}
 
-	const FLinearColor ShadowColor(0.0f, 0.0f, 0.0f, 0.45f);
-	const float Gap = 5.0f;
-	const float ArmLength = 7.0f;
-	const float Thickness = 1.5f;
-
-	// Center dot
-	DrawRect(ShadowColor, CenterX - 2.0f, CenterY - 2.0f, 4.0f, 4.0f);
-	DrawRect(ReticleColor, CenterX - 1.5f, CenterY - 1.5f, 3.0f, 3.0f);
-
-	// Crosshair ticks
-	DrawLine(CenterX - Gap - ArmLength, CenterY, CenterX - Gap, CenterY, ReticleColor, Thickness);
-	DrawLine(CenterX + Gap, CenterY, CenterX + Gap + ArmLength, CenterY, ReticleColor, Thickness);
-	DrawLine(CenterX, CenterY - Gap - ArmLength, CenterX, CenterY - Gap, ReticleColor, Thickness);
-	DrawLine(CenterX, CenterY + Gap, CenterX, CenterY + Gap + ArmLength, ReticleColor, Thickness);
-
-	DrawHitmarker(CenterX, CenterY, RealTime);
-
-	if (bCanGrapple || bIsConnecting || bIsGrappling)
+	if (TrackedBossActor.IsValid() && !TrackedBossActor->IsActorBeingDestroyed() && !bCinematicRevealActive)
 	{
-		const float DiamondRadius = bCanGrapple ? 15.0f : (bIsConnecting ? 12.5f : 10.0f);
-		const float DiamondThickness = 2.0f;
-		DrawLine(CenterX, CenterY - DiamondRadius, CenterX + DiamondRadius, CenterY, ReticleColor, DiamondThickness);
-		DrawLine(CenterX + DiamondRadius, CenterY, CenterX, CenterY + DiamondRadius, ReticleColor, DiamondThickness);
-		DrawLine(CenterX, CenterY + DiamondRadius, CenterX - DiamondRadius, CenterY, ReticleColor, DiamondThickness);
-		DrawLine(CenterX - DiamondRadius, CenterY, CenterX, CenterY - DiamondRadius, ReticleColor, DiamondThickness);
+		BossBarRevealAlpha = FMath::FInterpConstantTo(BossBarRevealAlpha, 1.0f, SafeDelta, 2.4f);
+	}
 
-		if (bCanGrapple && GEngine != nullptr)
+	const bool bSuppressGameplayHUD = (bCinematicRevealActive || CinematicBarAlpha > 0.05f) && !bIsDead && !bDemoComplete;
+	if (!bSuppressGameplayHUD)
+	{
+		DrawDamageVignette(Canvas->ClipX, Canvas->ClipY, RealTime);
+
+		FLinearColor ReticleColor(1.0f, 1.0f, 1.0f, 0.85f);
+		if (bIsGrappling)
+		{
+			ReticleColor = FLinearColor(1.0f, 0.48f, 0.08f, 1.0f);
+		}
+		else if (bIsConnecting)
+		{
+			ReticleColor = FLinearColor(1.0f, 0.72f, 0.2f, 1.0f);
+		}
+		else if (bCanGrapple)
+		{
+			ReticleColor = FLinearColor(0.2f, 0.95f, 1.0f, 1.0f);
+		}
+
+		const FLinearColor ShadowColor(0.0f, 0.0f, 0.0f, 0.45f);
+		const float Gap = 5.0f;
+		const float ArmLength = 7.0f;
+		const float Thickness = 1.5f;
+
+		// Center dot
+		DrawRect(ShadowColor, CenterX - 2.0f, CenterY - 2.0f, 4.0f, 4.0f);
+		DrawRect(ReticleColor, CenterX - 1.5f, CenterY - 1.5f, 3.0f, 3.0f);
+
+		// Crosshair ticks
+		DrawLine(CenterX - Gap - ArmLength, CenterY, CenterX - Gap, CenterY, ReticleColor, Thickness);
+		DrawLine(CenterX + Gap, CenterY, CenterX + Gap + ArmLength, CenterY, ReticleColor, Thickness);
+		DrawLine(CenterX, CenterY - Gap - ArmLength, CenterX, CenterY - Gap, ReticleColor, Thickness);
+		DrawLine(CenterX, CenterY + Gap, CenterX, CenterY + Gap + ArmLength, ReticleColor, Thickness);
+
+		DrawHitmarker(CenterX, CenterY, RealTime);
+
+		if (bCanGrapple || bIsConnecting || bIsGrappling)
+		{
+			const float DiamondRadius = bCanGrapple ? 15.0f : (bIsConnecting ? 12.5f : 10.0f);
+			const float DiamondThickness = 2.0f;
+			DrawLine(CenterX, CenterY - DiamondRadius, CenterX + DiamondRadius, CenterY, ReticleColor, DiamondThickness);
+			DrawLine(CenterX + DiamondRadius, CenterY, CenterX, CenterY + DiamondRadius, ReticleColor, DiamondThickness);
+			DrawLine(CenterX, CenterY + DiamondRadius, CenterX - DiamondRadius, CenterY, ReticleColor, DiamondThickness);
+			DrawLine(CenterX - DiamondRadius, CenterY, CenterX, CenterY - DiamondRadius, ReticleColor, DiamondThickness);
+
+			if (bCanGrapple && GEngine != nullptr)
+			{
+				UFont* PromptFont = GEngine->GetSmallFont();
+				const FString PromptText = TEXT("[MB4] GRAPPLE");
+				float TextWidth = 0.0f;
+				float TextHeight = 0.0f;
+				GetTextSize(PromptText, TextWidth, TextHeight, PromptFont);
+				DrawText(PromptText, ReticleColor, CenterX - TextWidth * 0.5f, CenterY + 24.0f, PromptFont);
+			}
+		}
+
+		if (LootWeapon != nullptr && GEngine != nullptr)
 		{
 			UFont* PromptFont = GEngine->GetSmallFont();
-			const FString PromptText = TEXT("[MB4] GRAPPLE");
+			const FString LootText = FString::Printf(TEXT("[E] PICK UP %s"), *LootWeapon->GetDisplayName().ToString().ToUpper());
 			float TextWidth = 0.0f;
 			float TextHeight = 0.0f;
-			GetTextSize(PromptText, TextWidth, TextHeight, PromptFont);
-			DrawText(PromptText, ReticleColor, CenterX - TextWidth * 0.5f, CenterY + 24.0f, PromptFont);
+			GetTextSize(LootText, TextWidth, TextHeight, PromptFont);
+			const float LootY = bCanGrapple ? (CenterY + 46.0f) : (CenterY + 24.0f);
+			DrawText(LootText, FLinearColor(0.95f, 0.95f, 0.45f, 1.0f), CenterX - TextWidth * 0.5f, LootY, PromptFont);
 		}
-	}
 
-	if (LootWeapon != nullptr && GEngine != nullptr)
-	{
-		UFont* PromptFont = GEngine->GetSmallFont();
-		const FString LootText = FString::Printf(TEXT("[E] PICK UP %s"), *LootWeapon->GetDisplayName().ToString().ToUpper());
-		float TextWidth = 0.0f;
-		float TextHeight = 0.0f;
-		GetTextSize(LootText, TextWidth, TextHeight, PromptFont);
-		const float LootY = bCanGrapple ? (CenterY + 46.0f) : (CenterY + 24.0f);
-		DrawText(LootText, FLinearColor(0.95f, 0.95f, 0.45f, 1.0f), CenterX - TextWidth * 0.5f, LootY, PromptFont);
-	}
-
-	if (EquippedWeapon != nullptr && GEngine != nullptr)
-	{
-		UFont* HudFont = GEngine->GetMediumFont() != nullptr ? GEngine->GetMediumFont() : GEngine->GetSmallFont();
-		const FString WeaponTitle = EquippedWeapon->GetDisplayName().ToString().ToUpper();
-		const FString AmmoText = bIsReloading
-			? FString::Printf(TEXT("%s  |  RELOADING..."), *WeaponTitle)
-			: FString::Printf(TEXT("%s  |  %d / %d"), *WeaponTitle, EquippedWeapon->GetCurrentAmmo(), EquippedWeapon->GetReserveAmmo());
-		float TextWidth = 0.0f;
-		float TextHeight = 0.0f;
-		GetTextSize(AmmoText, TextWidth, TextHeight, HudFont);
-		const FLinearColor AmmoColor = (EquippedWeapon->GetCurrentAmmo() == 0 && !bIsReloading)
-			? FLinearColor(1.0f, 0.35f, 0.25f, 1.0f)
-			: FLinearColor(0.95f, 0.97f, 1.0f, 0.95f);
-		DrawText(AmmoText, AmmoColor, Canvas->ClipX - TextWidth - 36.0f, Canvas->ClipY - TextHeight - 36.0f, HudFont);
-	}
-
-	if (bHasCharacter)
-	{
-		DrawPlayerHealthBar(Canvas->ClipX, Canvas->ClipY, PlayerHealth, PlayerMaxHealth, DeltaTime, RealTime);
-	}
-
-	DrawBossHealthBar(Canvas->ClipX);
-
-	if (!CheckpointMessage.IsEmpty() && GEngine != nullptr)
-	{
-		const double Elapsed = static_cast<double>(RealTime) - CheckpointNotificationStartRealTime;
-		if (Elapsed >= 0.0 && Elapsed < static_cast<double>(CheckpointNotificationDuration))
+		if (EquippedWeapon != nullptr && GEngine != nullptr)
 		{
-			const float Alpha = 1.0f - FMath::Clamp(
-				static_cast<float>(Elapsed) / CheckpointNotificationDuration,
-				0.0f,
-				1.0f);
-			UFont* NotifyFont = GEngine->GetSmallFont();
-			const FString NotifyStr = CheckpointMessage.ToString().ToUpper();
-			float NotifyW = 0.0f;
-			float NotifyH = 0.0f;
-			GetTextSize(NotifyStr, NotifyW, NotifyH, NotifyFont);
-			const float BoxW = NotifyW + 32.0f;
-			const float BoxH = NotifyH + 12.0f;
-			const float BoxX = (Canvas->ClipX - BoxW) * 0.5f;
-			const float BoxY = 82.0f;
-			DrawRect(FLinearColor(0.02f, 0.04f, 0.06f, 0.65f * Alpha), BoxX, BoxY, BoxW, BoxH);
-			DrawText(
-				NotifyStr,
-				FLinearColor(0.25f, 0.95f, 0.85f, Alpha),
-				(Canvas->ClipX - NotifyW) * 0.5f,
-				BoxY + (BoxH - NotifyH) * 0.5f,
-				NotifyFont);
+			UFont* HudFont = GEngine->GetMediumFont() != nullptr ? GEngine->GetMediumFont() : GEngine->GetSmallFont();
+			const FString WeaponTitle = EquippedWeapon->GetDisplayName().ToString().ToUpper();
+			const FString AmmoText = bIsReloading
+				? FString::Printf(TEXT("%s  |  RELOADING..."), *WeaponTitle)
+				: FString::Printf(TEXT("%s  |  %d / %d"), *WeaponTitle, EquippedWeapon->GetCurrentAmmo(), EquippedWeapon->GetReserveAmmo());
+			float TextWidth = 0.0f;
+			float TextHeight = 0.0f;
+			GetTextSize(AmmoText, TextWidth, TextHeight, HudFont);
+			const FLinearColor AmmoColor = (EquippedWeapon->GetCurrentAmmo() == 0 && !bIsReloading)
+				? FLinearColor(1.0f, 0.35f, 0.25f, 1.0f)
+				: FLinearColor(0.95f, 0.97f, 1.0f, 0.95f);
+			DrawText(AmmoText, AmmoColor, Canvas->ClipX - TextWidth - 36.0f, Canvas->ClipY - TextHeight - 36.0f, HudFont);
 		}
+
+		if (bHasCharacter)
+		{
+			DrawPlayerHealthBar(Canvas->ClipX, Canvas->ClipY, PlayerHealth, PlayerMaxHealth, DeltaTime, RealTime);
+		}
+
+		DrawBossHealthBar(Canvas->ClipX);
+
+		if (!CheckpointMessage.IsEmpty() && GEngine != nullptr)
+		{
+			const double Elapsed = static_cast<double>(RealTime) - CheckpointNotificationStartRealTime;
+			if (Elapsed >= 0.0 && Elapsed < static_cast<double>(CheckpointNotificationDuration))
+			{
+				const float Alpha = 1.0f - FMath::Clamp(
+					static_cast<float>(Elapsed) / CheckpointNotificationDuration,
+					0.0f,
+					1.0f);
+				UFont* NotifyFont = GEngine->GetSmallFont();
+				const FString NotifyStr = CheckpointMessage.ToString().ToUpper();
+				float NotifyW = 0.0f;
+				float NotifyH = 0.0f;
+				GetTextSize(NotifyStr, NotifyW, NotifyH, NotifyFont);
+				const float BoxW = NotifyW + 32.0f;
+				const float BoxH = NotifyH + 12.0f;
+				const float BoxX = (Canvas->ClipX - BoxW) * 0.5f;
+				const float BoxY = 82.0f;
+				DrawRect(FLinearColor(0.02f, 0.04f, 0.06f, 0.65f * Alpha), BoxX, BoxY, BoxW, BoxH);
+				DrawText(
+					NotifyStr,
+					FLinearColor(0.25f, 0.95f, 0.85f, Alpha),
+					(Canvas->ClipX - NotifyW) * 0.5f,
+					BoxY + (BoxH - NotifyH) * 0.5f,
+					NotifyFont);
+			}
+		}
+	}
+
+	if (CinematicBarAlpha > KINDA_SMALL_NUMBER && !bIsDead && !bDemoComplete)
+	{
+		DrawCinematicLetterbox(Canvas->ClipX, Canvas->ClipY);
 	}
 
 	if (bIsDead)
@@ -469,18 +514,24 @@ void AAscensionHUD::DrawBossHealthBar(float ClipX)
 		return;
 	}
 
+	const float RevealAlpha = FMath::InterpEaseOut(0.0f, 1.0f, FMath::Clamp(BossBarRevealAlpha, 0.0f, 1.0f), 2.0f);
+	if (RevealAlpha <= KINDA_SMALL_NUMBER)
+	{
+		return;
+	}
+
 	const float BarWidth = FMath::Clamp(ClipX * 0.42f, 360.0f, 640.0f);
 	const float BarHeight = 14.0f;
 	const float BarX = (ClipX - BarWidth) * 0.5f;
-	const float BarY = 48.0f;
+	const float BarY = 48.0f - 12.0f * (1.0f - RevealAlpha);
 	const float FillFrac = FMath::Clamp(BossCurrentHP / FMath::Max(1.0f, BossMaxHP), 0.0f, 1.0f);
 
-	DrawRect(FLinearColor(0.03f, 0.03f, 0.05f, 0.78f), BarX - 3.0f, BarY - 3.0f, BarWidth + 6.0f, BarHeight + 6.0f);
-	DrawRect(FLinearColor(0.14f, 0.12f, 0.16f, 0.90f), BarX, BarY, BarWidth, BarHeight);
+	DrawRect(FLinearColor(0.03f, 0.03f, 0.05f, 0.78f * RevealAlpha), BarX - 3.0f, BarY - 3.0f, BarWidth + 6.0f, BarHeight + 6.0f);
+	DrawRect(FLinearColor(0.14f, 0.12f, 0.16f, 0.90f * RevealAlpha), BarX, BarY, BarWidth, BarHeight);
 
 	const FLinearColor BossColor = BossPhase >= 2
-		? FLinearColor(1.0f, 0.36f, 0.12f, 0.95f)
-		: FLinearColor(0.92f, 0.18f, 0.24f, 0.95f);
+		? FLinearColor(1.0f, 0.36f, 0.12f, 0.95f * RevealAlpha)
+		: FLinearColor(0.92f, 0.18f, 0.24f, 0.95f * RevealAlpha);
 	if (FillFrac > 0.0f)
 	{
 		DrawRect(BossColor, BarX, BarY, BarWidth * FillFrac, BarHeight);
@@ -488,7 +539,7 @@ void AAscensionHUD::DrawBossHealthBar(float ClipX)
 
 	// Phase 2 threshold tick
 	const float ThresholdX = BarX + BarWidth * BossPhase2ThresholdPct;
-	DrawLine(ThresholdX, BarY - 2.0f, ThresholdX, BarY + BarHeight + 2.0f, FLinearColor(1.0f, 0.92f, 0.55f, 0.95f), 2.0f);
+	DrawLine(ThresholdX, BarY - 2.0f, ThresholdX, BarY + BarHeight + 2.0f, FLinearColor(1.0f, 0.92f, 0.55f, 0.95f * RevealAlpha), 2.0f);
 
 	if (GEngine != nullptr)
 	{
@@ -499,7 +550,91 @@ void AAscensionHUD::DrawBossHealthBar(float ClipX)
 		float TextWidth = 0.0f;
 		float TextHeight = 0.0f;
 		GetTextSize(BossHeader, TextWidth, TextHeight, TitleFont);
-		DrawText(BossHeader, FLinearColor(1.0f, 0.92f, 0.88f, 0.98f), (ClipX - TextWidth) * 0.5f, BarY - TextHeight - 6.0f, TitleFont);
+		DrawText(BossHeader, FLinearColor(1.0f, 0.92f, 0.88f, 0.98f * RevealAlpha), (ClipX - TextWidth) * 0.5f, BarY - TextHeight - 6.0f, TitleFont);
+	}
+}
+
+void AAscensionHUD::DrawCinematicLetterbox(float ClipX, float ClipY)
+{
+	const float EasedBar = FMath::InterpEaseInOut(0.0f, 1.0f, FMath::Clamp(CinematicBarAlpha, 0.0f, 1.0f), 2.2f);
+	const float BarHeight = ClipY * 0.125f * EasedBar;
+	if (BarHeight <= 0.5f)
+	{
+		return;
+	}
+
+	const FLinearColor LetterboxColor(0.0f, 0.0f, 0.0f, 0.98f);
+	DrawRect(LetterboxColor, 0.0f, 0.0f, ClipX, BarHeight);
+	DrawRect(LetterboxColor, 0.0f, ClipY - BarHeight, ClipX, BarHeight);
+
+	const FLinearColor AccentLineColor(1.0f, 0.36f, 0.12f, 0.72f * EasedBar);
+	DrawRect(AccentLineColor, 0.0f, BarHeight - 2.0f, ClipX, 2.0f);
+	DrawRect(AccentLineColor, 0.0f, ClipY - BarHeight, ClipX, 2.0f);
+
+	if (GEngine != nullptr && !CinematicTitleText.IsEmpty())
+	{
+		const float FadeInAlpha = FMath::Clamp((CinematicRevealElapsed - 0.50f) / 0.40f, 0.0f, 1.0f);
+		const float CardAlpha = FadeInAlpha * EasedBar;
+		if (CardAlpha > 0.02f)
+		{
+			UFont* TitleFont = GEngine->GetLargeFont() != nullptr ? GEngine->GetLargeFont() : GEngine->GetMediumFont();
+			UFont* SubtitleFont = GEngine->GetSmallFont() != nullptr ? GEngine->GetSmallFont() : TitleFont;
+
+			const FString TitleStr = CinematicTitleText.ToString().ToUpper();
+			const FString SubtitleStr = CinematicSubtitleText.IsEmpty() ? FString() : CinematicSubtitleText.ToString().ToUpper();
+
+			float TitleW = 0.0f;
+			float TitleH = 0.0f;
+			GetTextSize(TitleStr, TitleW, TitleH, TitleFont);
+
+			float SubW = 0.0f;
+			float SubH = 0.0f;
+			if (!SubtitleStr.IsEmpty())
+			{
+				GetTextSize(SubtitleStr, SubW, SubH, SubtitleFont);
+			}
+
+			const float SlideOffset = (1.0f - FadeInAlpha) * 18.0f;
+			const float PlateW = FMath::Max(FMath::Max(TitleW, SubW) + 96.0f, 440.0f);
+			const float PlateH = TitleH + (SubtitleStr.IsEmpty() ? 22.0f : (SubH + 34.0f));
+			const float PlateX = (ClipX - PlateW) * 0.5f;
+			const float PlateY = (ClipY - ClipY * 0.125f) - PlateH - 28.0f + SlideOffset;
+
+			DrawRect(FLinearColor(0.02f, 0.02f, 0.04f, 0.72f * CardAlpha), PlateX, PlateY, PlateW, PlateH);
+			DrawRect(FLinearColor(1.0f, 0.42f, 0.14f, 0.92f * CardAlpha), PlateX, PlateY, PlateW, 2.0f);
+			DrawText(
+				TitleStr,
+				FLinearColor(1.0f, 0.93f, 0.84f, 0.98f * CardAlpha),
+				(ClipX - TitleW) * 0.5f,
+				PlateY + 10.0f,
+				TitleFont);
+
+			if (!SubtitleStr.IsEmpty())
+			{
+				DrawText(
+					SubtitleStr,
+					FLinearColor(1.0f, 0.56f, 0.24f, 0.92f * CardAlpha),
+					(ClipX - SubW) * 0.5f,
+					PlateY + 16.0f + TitleH,
+					SubtitleFont);
+			}
+		}
+	}
+
+	if (GEngine != nullptr && bCinematicRevealActive && CinematicRevealElapsed >= 0.60f)
+	{
+		const float SkipAlpha = FMath::Clamp((CinematicRevealElapsed - 0.60f) / 0.25f, 0.0f, 1.0f) * EasedBar;
+		UFont* HintFont = GEngine->GetSmallFont();
+		const FString SkipStr = TEXT("[SPACE / ESC] SKIP");
+		float SkipW = 0.0f;
+		float SkipH = 0.0f;
+		GetTextSize(SkipStr, SkipW, SkipH, HintFont);
+		DrawText(
+			SkipStr,
+			FLinearColor(0.75f, 0.78f, 0.82f, 0.72f * SkipAlpha),
+			ClipX - SkipW - 36.0f,
+			ClipY - BarHeight * 0.5f - SkipH * 0.5f,
+			HintFont);
 	}
 }
 

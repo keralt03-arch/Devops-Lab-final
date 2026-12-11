@@ -216,6 +216,7 @@ AAscensionBossBase::AAscensionBossBase()
 	if (BeamHumSfxFinder.Succeeded())
 	{
 		BeamHumSFX = BeamHumSfxFinder.Object;
+		IntroRiseSFX = BeamHumSfxFinder.Object;
 	}
 
 	static ConstructorHelpers::FObjectFinder<USoundBase> PhaseDefeatSfxFinder(TEXT("/Game/Weapons/GrenadeLauncher/Audio/FirstPersonTemplateWeaponFire02.FirstPersonTemplateWeaponFire02"));
@@ -223,6 +224,7 @@ AAscensionBossBase::AAscensionBossBase()
 	{
 		PhaseShiftSFX = PhaseDefeatSfxFinder.Object;
 		DefeatSFX = PhaseDefeatSfxFinder.Object;
+		IntroArrivalSFX = PhaseDefeatSfxFinder.Object;
 	}
 
 	CombatTargetComp = CreateDefaultSubobject<UCombatTargetComponent>(TEXT("CombatTarget"));
@@ -353,24 +355,115 @@ void AAscensionBossBase::StartBossEncounter()
 		return;
 	}
 
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(DroneReplenishTimerHandle);
+	}
+
 	CurrentHealth = MaxHealth;
 	CurrentPhase = 1;
 	bTopCoreExposed = false;
 	bNextAttackIsBeam = false;
+	bShockwaveDealtDamage = false;
+	bBeamDealtDamage = false;
 	SetTopCoreExposed(false);
 
+	if (!bHasPlayedIntro)
+	{
+		bHasPlayedIntro = true;
+		bUseIntroGraceCooldown = true;
+		EnterState(EBossState::IntroReveal);
+		OnBossEncounterStarted.Broadcast();
+		return;
+	}
+
+	if (RotatingBodyPivot != nullptr)
+	{
+		RotatingBodyPivot->SetRelativeLocation(FVector::ZeroVector);
+		RotatingBodyPivot->SetVisibility(true, true);
+	}
+	if (CombatTargetComp != nullptr)
+	{
+		CombatTargetComp->bCanBeGrappled = true;
+	}
+	if (AAscensionCharacter* PlayerChar = Cast<AAscensionCharacter>(UGameplayStatics::GetPlayerCharacter(this, 0)))
+	{
+		PlayerChar->SetBossCinematicState(false, nullptr);
+	}
 	if (const APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
 	{
 		if (AAscensionHUD* HUD = Cast<AAscensionHUD>(PC->GetHUD()))
 		{
+			HUD->SetCinematicRevealMode(false);
 			HUD->SetDemoComplete(false);
 			HUD->SetTrackedBoss(this, BossDisplayName, Phase2HealthFraction);
 		}
 	}
 
+	bUseIntroGraceCooldown = true;
 	EnterState(EBossState::IdleRecover);
 	PushBossHUDStatus();
 	OnBossEncounterStarted.Broadcast();
+}
+
+void AAscensionBossBase::ResetBossForFullReplay()
+{
+	bHasPlayedIntro = false;
+	ResetBoss();
+}
+
+void AAscensionBossBase::SkipIntroReveal()
+{
+	if (CurrentState == EBossState::IntroReveal && StateElapsed >= IntroMinSkipTime)
+	{
+		FinishIntroReveal();
+	}
+}
+
+void AAscensionBossBase::FinishIntroReveal()
+{
+	if (CurrentState != EBossState::IntroReveal)
+	{
+		return;
+	}
+
+	if (ActiveIntroAudioComp != nullptr)
+	{
+		ActiveIntroAudioComp->Stop();
+		ActiveIntroAudioComp = nullptr;
+	}
+
+	SetHazardVisualsHidden();
+
+	if (RotatingBodyPivot != nullptr)
+	{
+		RotatingBodyPivot->SetRelativeLocation(FVector::ZeroVector);
+		RotatingBodyPivot->SetVisibility(true, true);
+	}
+
+	if (CombatTargetComp != nullptr)
+	{
+		CombatTargetComp->bCanBeGrappled = true;
+	}
+
+	if (AAscensionCharacter* PlayerChar = Cast<AAscensionCharacter>(UGameplayStatics::GetPlayerCharacter(this, 0)))
+	{
+		PlayerChar->SetBossCinematicState(false, nullptr);
+	}
+
+	if (const APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
+	{
+		if (AAscensionHUD* HUD = Cast<AAscensionHUD>(PC->GetHUD()))
+		{
+			HUD->SetCinematicRevealMode(false);
+			HUD->SetDemoComplete(false);
+			HUD->SetTrackedBoss(this, BossDisplayName, Phase2HealthFraction);
+		}
+	}
+
+	bUseIntroGraceCooldown = true;
+	EnterState(EBossState::IdleRecover);
+	PushBossHUDStatus();
 }
 
 void AAscensionBossBase::ResetBoss()
@@ -386,7 +479,9 @@ void AAscensionBossBase::ResetBoss()
 	if (RotatingBodyPivot != nullptr)
 	{
 		RotatingBodyPivot->SetRelativeRotation(FRotator::ZeroRotator);
-		RotatingBodyPivot->SetRelativeLocation(FVector::ZeroVector);
+		const bool bKeepSubmerged = !bHasPlayedIntro && bStartDormant;
+		RotatingBodyPivot->SetRelativeLocation(bKeepSubmerged ? FVector(0.0f, 0.0f, -IntroSubmergeDepth) : FVector::ZeroVector);
+		RotatingBodyPivot->SetVisibility(!bKeepSubmerged, true);
 	}
 
 	CurrentState = EBossState::Dormant;
@@ -397,6 +492,8 @@ void AAscensionBossBase::ResetBoss()
 	bNextAttackIsBeam = false;
 	bShockwaveDealtDamage = false;
 	bBeamDealtDamage = false;
+	bIntroArrivalTriggered = false;
+	bUseIntroGraceCooldown = false;
 	ShockwaveCurrentRadius = BossInitialShockwaveRadius;
 
 	Tags.Remove(FName(TEXT("Dead")));
@@ -405,7 +502,7 @@ void AAscensionBossBase::ResetBoss()
 	if (CombatTargetComp != nullptr)
 	{
 		CombatTargetComp->MarkDead(false);
-		CombatTargetComp->bCanBeGrappled = true;
+		CombatTargetComp->bCanBeGrappled = false;
 	}
 
 	SetActorEnableCollision(true);
@@ -414,10 +511,16 @@ void AAscensionBossBase::ResetBoss()
 	SetTopCoreExposed(false);
 	UpdateDynamicMaterials(0.0f);
 
+	if (AAscensionCharacter* PlayerChar = Cast<AAscensionCharacter>(UGameplayStatics::GetPlayerCharacter(this, 0)))
+	{
+		PlayerChar->SetBossCinematicState(false, nullptr);
+	}
+
 	if (const APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
 	{
 		if (AAscensionHUD* HUD = Cast<AAscensionHUD>(PC->GetHUD()))
 		{
+			HUD->SetCinematicRevealMode(false);
 			HUD->ClearTrackedBoss();
 			HUD->SetDemoComplete(false);
 		}
@@ -441,12 +544,71 @@ void AAscensionBossBase::Tick(float DeltaTime)
 
 	switch (CurrentState)
 	{
+	case EBossState::IntroReveal:
+	{
+		const float RevealDuration = FMath::Max(0.8f, IntroRevealDuration);
+		const float Alpha = FMath::Clamp(StateElapsed / RevealDuration, 0.0f, 1.0f);
+		const float RiseAlpha = FMath::Clamp(Alpha / 0.78f, 0.0f, 1.0f);
+		const float EasedZ = FMath::InterpEaseInOut(-IntroSubmergeDepth, 0.0f, RiseAlpha, 2.2f);
+
+		if (RotatingBodyPivot != nullptr)
+		{
+			RotatingBodyPivot->SetRelativeLocation(FVector(0.0f, 0.0f, EasedZ));
+			UpdateYawTracking(DeltaTime, 0.65f);
+		}
+
+		if (RiseAlpha < 1.0f && PlayerChar != nullptr)
+		{
+			PlayerChar->TriggerCameraShake(0.42f, 0.16f);
+		}
+
+		if (!bIntroArrivalTriggered && Alpha >= 0.78f)
+		{
+			bIntroArrivalTriggered = true;
+			if (ActiveIntroAudioComp != nullptr)
+			{
+				ActiveIntroAudioComp->Stop();
+				ActiveIntroAudioComp = nullptr;
+			}
+			if (IntroArrivalSFX != nullptr && GetWorld() != nullptr)
+			{
+				UGameplayStatics::PlaySoundAtLocation(this, IntroArrivalSFX.Get(), GetActorLocation(), 1.15f, 0.62f);
+			}
+			if (PlayerChar != nullptr)
+			{
+				PlayerChar->TriggerCameraShake(1.9f, 0.45f);
+				PlayerChar->TriggerFOVImpulse(5.5f);
+			}
+		}
+
+		if (Alpha >= 0.78f)
+		{
+			const float PulseAlpha = FMath::Clamp((Alpha - 0.78f) / 0.22f, 0.0f, 1.0f);
+			const float PulseRadius = FMath::Lerp(160.0f, 780.0f, PulseAlpha);
+			UpdateShockwaveVisualRing(
+				PulseRadius,
+				42.0f * (1.0f - PulseAlpha * 0.45f),
+				54.0f,
+				2.3f * (1.0f - PulseAlpha * 0.65f),
+				FLinearColor(1.0f, 0.42f, 0.10f, 1.0f));
+		}
+
+		if (StateElapsed >= RevealDuration)
+		{
+			FinishIntroReveal();
+		}
+		break;
+	}
+
 	case EBossState::IdleRecover:
 	{
 		UpdateYawTracking(DeltaTime, 1.0f);
-		const float RecoverTime = FMath::Max(0.25f, IdleRecoverDuration / CadenceScale);
+		const float RecoverTime = bUseIntroGraceCooldown
+			? FMath::Max(0.4f, IntroPostRevealGraceDuration)
+			: FMath::Max(0.25f, IdleRecoverDuration / CadenceScale);
 		if (StateElapsed >= RecoverTime)
 		{
+			bUseIntroGraceCooldown = false;
 			const EBossState NextTelegraph = bNextAttackIsBeam ? EBossState::TelegraphBeam : EBossState::TelegraphShockwave;
 			bNextAttackIsBeam = !bNextAttackIsBeam;
 			EnterState(NextTelegraph);
@@ -618,6 +780,47 @@ void AAscensionBossBase::EnterState(EBossState NewState)
 
 	switch (NewState)
 	{
+	case EBossState::IntroReveal:
+		bIntroArrivalTriggered = false;
+		bShockwaveDealtDamage = false;
+		bBeamDealtDamage = false;
+		if (UWorld* World = GetWorld())
+		{
+			World->GetTimerManager().ClearTimer(DroneReplenishTimerHandle);
+		}
+		if (CombatTargetComp != nullptr)
+		{
+			CombatTargetComp->bCanBeGrappled = false;
+		}
+		if (RotatingBodyPivot != nullptr)
+		{
+			RotatingBodyPivot->SetRelativeLocation(FVector(0.0f, 0.0f, -IntroSubmergeDepth));
+			RotatingBodyPivot->SetVisibility(true, true);
+		}
+		if (IntroRiseSFX != nullptr && RotatingBodyPivot != nullptr)
+		{
+			ActiveIntroAudioComp = UGameplayStatics::SpawnSoundAttached(IntroRiseSFX.Get(), RotatingBodyPivot.Get());
+			if (ActiveIntroAudioComp != nullptr)
+			{
+				ActiveIntroAudioComp->SetPitchMultiplier(0.62f);
+				ActiveIntroAudioComp->SetVolumeMultiplier(0.85f);
+			}
+		}
+		if (AAscensionCharacter* PlayerChar = Cast<AAscensionCharacter>(UGameplayStatics::GetPlayerCharacter(this, 0)))
+		{
+			PlayerChar->SetBossCinematicState(true, this);
+		}
+		if (const APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
+		{
+			if (AAscensionHUD* HUD = Cast<AAscensionHUD>(PC->GetHUD()))
+			{
+				HUD->ClearTrackedBoss();
+				HUD->SetDemoComplete(false);
+				HUD->SetCinematicRevealMode(true, BossDisplayName, BossSubtitleText);
+			}
+		}
+		break;
+
 	case EBossState::TelegraphShockwave:
 		bShockwaveDealtDamage = false;
 		ShockwaveCurrentRadius = BossInitialShockwaveRadius;
@@ -630,6 +833,10 @@ void AAscensionBossBase::EnterState(EBossState NewState)
 		if (ShockwaveSFX != nullptr && GetWorld() != nullptr)
 		{
 			UGameplayStatics::PlaySoundAtLocation(this, ShockwaveSFX.Get(), GetActorLocation(), 1.0f, 0.72f);
+		}
+		if (AAscensionCharacter* PlayerChar = Cast<AAscensionCharacter>(UGameplayStatics::GetPlayerCharacter(this, 0)))
+		{
+			PlayerChar->TriggerCameraShake(1.6f, 0.35f);
 		}
 		break;
 
@@ -673,6 +880,11 @@ void AAscensionBossBase::EnterState(EBossState NewState)
 		{
 			UGameplayStatics::PlaySoundAtLocation(this, PhaseShiftSFX.Get(), GetActorLocation(), 1.15f, 0.56f);
 		}
+		if (AAscensionCharacter* PlayerChar = Cast<AAscensionCharacter>(UGameplayStatics::GetPlayerCharacter(this, 0)))
+		{
+			PlayerChar->TriggerCameraShake(2.2f, 0.45f);
+			PlayerChar->TriggerFOVImpulse(6.0f);
+		}
 		if (PhaseShiftVFX != nullptr && GetWorld() != nullptr)
 		{
 			if (UNiagaraComponent* VFX = UNiagaraFunctionLibrary::SpawnSystemAtLocation(
@@ -686,6 +898,10 @@ void AAscensionBossBase::EnterState(EBossState NewState)
 		break;
 
 	case EBossState::IdleRecover:
+		if (CombatTargetComp != nullptr)
+		{
+			CombatTargetComp->bCanBeGrappled = true;
+		}
 		PushBossHUDStatus();
 		break;
 
@@ -696,7 +912,7 @@ void AAscensionBossBase::EnterState(EBossState NewState)
 
 float AAscensionBossBase::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
-	if (CurrentState == EBossState::Dormant || CurrentState == EBossState::Defeated || DamageAmount <= 0.0f)
+	if (IsInvulnerable() || DamageAmount <= 0.0f)
 	{
 		return 0.0f;
 	}
@@ -972,6 +1188,12 @@ void AAscensionBossBase::CleanupAddsAndHazards()
 {
 	SetHazardVisualsHidden();
 
+	if (ActiveIntroAudioComp != nullptr)
+	{
+		ActiveIntroAudioComp->Stop();
+		ActiveIntroAudioComp = nullptr;
+	}
+
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(DroneReplenishTimerHandle);
@@ -1037,10 +1259,16 @@ void AAscensionBossBase::HandleBossDefeated()
 		}
 	}
 
+	if (AAscensionCharacter* PlayerChar = Cast<AAscensionCharacter>(UGameplayStatics::GetPlayerCharacter(this, 0)))
+	{
+		PlayerChar->SetBossCinematicState(false, nullptr);
+	}
+
 	if (const APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
 	{
 		if (AAscensionHUD* HUD = Cast<AAscensionHUD>(PC->GetHUD()))
 		{
+			HUD->SetCinematicRevealMode(false);
 			HUD->ClearTrackedBoss();
 			HUD->SetDemoComplete(true);
 		}
@@ -1051,7 +1279,14 @@ void AAscensionBossBase::HandleBossDefeated()
 
 void AAscensionBossBase::HandlePlayerRespawned()
 {
-	ResetBoss();
+	if (CurrentState == EBossState::Defeated)
+	{
+		ResetBossForFullReplay();
+	}
+	else
+	{
+		ResetBoss();
+	}
 }
 
 void AAscensionBossBase::UpdateDynamicMaterials(float DeltaTime)
@@ -1065,9 +1300,22 @@ void AAscensionBossBase::UpdateDynamicMaterials(float DeltaTime)
 		? FMath::Clamp(HitFlashRemaining / HitFlashDuration, 0.0f, 1.0f)
 		: 0.0f;
 
+	float IntroGlowFactor = 1.0f;
+	if (CurrentState == EBossState::Dormant)
+	{
+		IntroGlowFactor = 0.05f;
+	}
+	else if (CurrentState == EBossState::IntroReveal)
+	{
+		const float RevealAlpha = FMath::Clamp(StateElapsed / FMath::Max(0.8f, IntroRevealDuration), 0.0f, 1.0f);
+		IntroGlowFactor = FMath::Lerp(0.08f, 1.45f, FMath::InterpEaseIn(0.0f, 1.0f, RevealAlpha, 2.0f));
+	}
+
 	if (FlankWeakPointMID != nullptr)
 	{
-		const float FlankGlow = (CurrentState == EBossState::Defeated) ? 0.15f : (WeakPointGlowIntensity + FlashAlpha * 1.4f);
+		const float FlankGlow = (CurrentState == EBossState::Defeated)
+			? 0.15f
+			: (WeakPointGlowIntensity * IntroGlowFactor + FlashAlpha * 1.4f);
 		FlankWeakPointMID->SetVectorParameterValue(TEXT("EmissiveColor"), FLinearColor(1.0f, 0.56f, 0.10f, 1.0f));
 		FlankWeakPointMID->SetScalarParameterValue(TEXT("GlowIntensity"), FlankGlow);
 		FlankWeakPointMID->SetScalarParameterValue(TEXT("HitFlash"), FlashAlpha);
@@ -1088,7 +1336,7 @@ void AAscensionBossBase::PushBossHUDStatus() const
 {
 	const APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
 	AAscensionHUD* HUD = PC != nullptr ? Cast<AAscensionHUD>(PC->GetHUD()) : nullptr;
-	if (HUD == nullptr || CurrentState == EBossState::Dormant || CurrentState == EBossState::Defeated)
+	if (HUD == nullptr || CurrentState == EBossState::Dormant || CurrentState == EBossState::IntroReveal || CurrentState == EBossState::Defeated)
 	{
 		return;
 	}

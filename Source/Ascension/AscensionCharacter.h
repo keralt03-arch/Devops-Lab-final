@@ -234,6 +234,18 @@ protected:
 
 	void ToggleGodMode();
 
+	UFUNCTION(BlueprintCallable, Category="Combat|Cinematic")
+	void SetBossCinematicState(bool bActive, AActor* FocusTarget = nullptr);
+
+	UFUNCTION(BlueprintPure, Category="Combat|Cinematic")
+	bool IsInBossCinematic() const { return bInBossCinematic; }
+
+	UFUNCTION(BlueprintCallable, Category="Camera|Juice")
+	void TriggerCameraShake(float AmplitudeDeg = 1.5f, float DurationSeconds = 0.28f);
+
+	UFUNCTION(BlueprintCallable, Category="Camera|Juice")
+	void TriggerFOVImpulse(float DeltaFOV = 4.5f);
+
 protected:
 	UFUNCTION()
 	void HandleWallRunStarted(EWallRunSide Side);
@@ -256,6 +268,7 @@ protected:
 	void WeaponInteractStarted();
 	void WeaponThrowStarted();
 	void MeleeInputStarted();
+	void SkipBossCinematicInput();
 	void HandlePlayerDeath();
 	void TriggerHitstop(float DurationSeconds);
 	void ClearHitstop();
@@ -271,6 +284,12 @@ protected:
 	double HitstopEndRealTime = 0.0;
 	FTimerHandle RespawnTimerHandle;
 	FTSTicker::FDelegateHandle HitstopTickerHandle;
+	bool bInBossCinematic = false;
+	TWeakObjectPtr<AActor> CinematicFocusActor;
+	float CameraShakeAmplitude = 0.0f;
+	float CameraShakeRemaining = 0.0f;
+	float CameraShakeDuration = 0.0f;
+	float FOVImpulseOffset = 0.0f;
 
 protected:
 
