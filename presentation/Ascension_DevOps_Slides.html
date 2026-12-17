@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ascension — Cloud-Native DevOps &amp; Kubernetes FYP Presentation</title>
+<style>
+  :root {
+    --bg: #060a12;
+    --surface: #0d1524;
+    --surface-2: #132036;
+    --border: #1e3354;
+    --text: #edf3fc;
+    --muted: #93a8c7;
+    --cyan: #24e6ff;
+    --orange: #ff6e26;
+    --green: #38e59a;
+    --gold: #ffcf5c;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(circle at top right, #10203a 0%, var(--bg) 60%);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+  .deck {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    width: 100vw;
+    padding: 18px 28px 14px 28px;
+  }
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .brand {
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .brand span { color: var(--cyan); }
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  button {
+    cursor: pointer;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 12px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    transition: 0.15s;
+  }
+  button:hover { border-color: var(--cyan); color: var(--cyan); }
+  button.active { background: rgba(36, 230, 255, 0.14); border-color: var(--cyan); color: var(--cyan); }
+  .counter {
+    font-size: 0.88rem;
+    color: var(--muted);
+    min-width: 64px;
+    text-align: center;
+    font-weight: 700;
+  }
+  .stage {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px 0;
+    min-height: 0;
+  }
+  .slide {
+    display: none;
+    width: 100%;
+    max-width: 1180px;
+    height: 100%;
+    max-height: 670px;
+    background: linear-gradient(155deg, rgba(16, 28, 48, 0.96) 0%, rgba(10, 17, 30, 0.98) 100%);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 36px 44px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    overflow-y: auto;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .slide.active { display: flex; }
+  .eyebrow {
+    font-size: 0.82rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--cyan);
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  h1 {
+    margin: 0 0 14px 0;
+    font-size: 2.35rem;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+  }
+  h2 {
+    margin: 0 0 16px 0;
+    font-size: 1.75rem;
+    line-height: 1.2;
+    color: #f4f8ff;
+  }
+  p.lead {
+    font-size: 1.12rem;
+    color: #c7d6ec;
+    max-width: 880px;
+    line-height: 1.55;
+    margin: 0 0 18px 0;
+  }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .card {
+    background: var(--surface-2);
+    border: 1px solid #243d63;
+    border-radius: 12px;
+    padding: 16px 18px;
+  }
+  .card h3 {
+    margin: 0 0 6px 0;
+    font-size: 1.02rem;
+    color: var(--cyan);
+  }
+  .card.orange h3 { color: var(--orange); }
+  .card.green h3 { color: var(--green); }
+  .card.gold h3 { color: var(--gold); }
+  .card p, .card li {
+    margin: 0;
+    font-size: 0.94rem;
+    color: #cfe0f5;
+    line-height: 1.48;
+  }
+  ul.clean { margin: 8px 0 0 0; padding-left: 18px; }
+  ul.clean li { margin-bottom: 8px; }
+  .stat-val {
+    font-size: 2.1rem;
+    font-weight: 800;
+    color: var(--green);
+    margin: 4px 0;
+  }
+  .stat-val.cyan { color: var(--cyan); }
+  .stat-val.orange { color: var(--orange); }
+  .pill-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .pill {
+    background: rgba(36, 230, 255, 0.1);
+    border: 1px solid rgba(36, 230, 255, 0.35);
+    color: var(--cyan);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 0.84rem;
+    font-weight: 600;
+  }
+  .arch-flow {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr auto 1.25fr auto 1fr;
+    align-items: center;
+    gap: 10px;
+    margin: 14px 0;
+  }
+  .arch-box {
+    background: var(--surface-2);
+    border: 1px solid #2b4a78;
+    border-radius: 12px;
+    padding: 14px;
+    text-align: center;
+  }
+  .arch-box strong { display: block; color: var(--cyan); margin-bottom: 4px; font-size: 0.96rem; }
+  .arch-box small { color: var(--muted); font-size: 0.82rem; display: block; line-height: 1.35; }
+  .arrow { font-size: 1.5rem; color: var(--orange); font-weight: 800; text-align: center; }
+  .obs-strip {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr auto 1fr;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+  }
+  code {
+    background: rgba(0, 0, 0, 0.38);
+    border: 1px solid #253d61;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: Consolas, monospace;
+    font-size: 0.86em;
+    color: #9be8ff;
+  }
+  .slide-footer {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.8rem;
+    color: var(--muted);
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    margin-top: 14px;
+  }
+  .notes-drawer {
+    display: none;
+    max-width: 1180px;
+    width: 100%;
+    margin: 0 auto;
+    background: #0a1220;
+    border: 1px solid var(--cyan);
+    border-radius: 10px;
+    padding: 12px 18px;
+    font-size: 0.92rem;
+    color: #dce9fa;
+    line-height: 1.45;
+    flex-shrink: 0;
+  }
+  .notes-drawer.open { display: block; }
+  .notes-drawer strong { color: var(--cyan); }
+  .progress {
+    height: 3px;
+    background: #172740;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 8px;
+    flex-shrink: 0;
+  }
+  .progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--cyan), var(--orange));
+    width: 10%;
+    transition: width 0.2s ease;
+  }
+</style>
+</head>
+<body>
+<div class="deck">
+  <div class="topbar">
+    <div class="brand"><span>ASCENSION</span> // DEVOPS FINAL YEAR PROJECT</div>
+    <div class="controls">
+      <button onclick="prevSlide()">&#8592; Prev</button>
+      <div class="counter" id="counter">1 / 10</div>
+      <button onclick="nextSlide()">Next &#8594;</button>
+      <button id="btn-notes" onclick="toggleNotes()">Speaker Notes (N)</button>
+      <button onclick="toggleFullscreen()">Fullscreen (F)</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <!-- SLIDE 1 -->
+    <section class="slide active" data-notes="Good morning everyone. Today I am presenting how I took my Unreal Engine 5.8 parkour and boss game Ascension and connected it to a production-style Docker and Kubernetes cloud backend. Instead of keeping everything offline on one PC, the game streams live telemetry and receives live physics tuning from Kubernetes.">
+      <div>
+        <div class="eyebrow">Final Year Project &mdash; Cloud Computing &amp; DevOps</div>
+        <h1>Ascension Cloud:<br>Docker &amp; Kubernetes for Unreal Engine 5.8</h1>
+        <p class="lead">
+          Connecting a C++20 Unreal Engine 5.8 first-person parkour &amp; boss game to an elastic, containerized cloud microservice platform for <strong>live game tuning</strong>, <strong>speedrun leaderboards</strong>, and <strong>real-time observability</strong>.
+        </p>
+        <div class="pill-row">
+          <span class="pill">Unreal Engine 5.8 C++</span>
+          <span class="pill">Docker Containers</span>
+          <span class="pill">Kubernetes (Kind + HPA)</span>
+          <span class="pill">Helm v3</span>
+          <span class="pill">FastAPI + PostgreSQL + Redis</span>
+          <span class="pill">Prometheus + Grafana + k6</span>
+          <span class="pill">GitHub Actions CI/CD</span>
+        </div>
+      </div>
+      <div class="grid-3">
+        <div class="card">
+          <h3>Game Client</h3>
+          <p>5-zone parkour gauntlet, grapple-melee combat, and multi-phase boss (<code>AEGIS CONSTRUCT</code>).</p>
+        </div>
+        <div class="card orange">
+          <h3>Cloud Backend</h3>
+          <p>Auto-scaling FastAPI pods with Redis cache &amp; PostgreSQL storage behind Kubernetes NodePort / Ingress.</p>
+        </div>
+        <div class="card green">
+          <h3>Live DevOps Proof</h3>
+          <p>Real <code>k6</code> load test triggers Kubernetes HPA autoscaling (2 &rarr; 8 pods) live during the demo.</p>
+        </div>
+      </div>
+      <div class="slide-footer"><span>github.com/keralt03-arch/Devops-Lab-final</span><span>Press Arrow Keys / Space to Navigate</span></div>
+    </section>
+
+    <!-- SLIDE 2 -->
+    <section class="slide" data-notes="First, why do Unreal games need DevOps and cloud computing? In traditional single-player games, if a boss is too hard or you want global speedrun leaderboards, you have to recompile C++ and ship a huge patch. Also, if hundreds of players connect at once, one server crashes. We solved both using Kubernetes microservices.">
+      <div>
+        <div class="eyebrow">01 // Problem Statement &amp; Goal</div>
+        <h2>Why Connect an Unreal Engine Game to Kubernetes?</h2>
+        <div class="grid-2" style="margin-top: 14px;">
+          <div class="card orange">
+            <h3>The Traditional Problem</h3>
+            <ul class="clean">
+              <li><strong>Static Tuning:</strong> Changing gravity, player speed, or boss HP normally requires editing Unreal assets, recompiling C++, and shipping huge builds.</li>
+              <li><strong>No Central Analytics:</strong> Developers cannot see where players die, checkpoint split times, or fastest boss clears across machines.</li>
+              <li><strong>Traffic Spikes Crash Servers:</strong> A single hardcoded backend process breaks when many players hit the API simultaneously.</li>
+            </ul>
+          </div>
+          <div class="card green">
+            <h3>Our Cloud-Native Solution</h3>
+            <ul class="clean">
+              <li><strong>Live Cloud Tuning:</strong> Operators adjust gameplay multipliers from a web UI; Unreal fetches updates automatically with zero rebuilds.</li>
+              <li><strong>Telemetry &amp; Leaderboard:</strong> Unreal streams checkpoints, deaths, and boss clears asynchronously to PostgreSQL + Redis.</li>
+              <li><strong>Elastic Kubernetes Scaling:</strong> Kubernetes monitors CPU and automatically scales API containers from <strong>2 to 8 pods</strong> under load.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer"><span>Goal: Zero-downtime scaling + Zero-recompile live tuning</span><span>Slide 2 / 10</span></div>
+    </section>
+
+    <!-- SLIDE 3 -->
+    <section class="slide" data-notes="Here is the complete architecture in plain terms. On the left is our Unreal Engine 5.8 C++ client. It sends HTTP JSON requests to port 30080 on the Kubernetes cluster. Kubernetes load-balances traffic across 2 to 8 FastAPI pods. Hot reads hit Redis cache in milliseconds, writes persist in PostgreSQL with a PersistentVolumeClaim, and Prometheus scrapes metrics into Grafana.">
+      <div>
+        <div class="eyebrow">02 // System Architecture</div>
+        <h2>End-to-End Cloud Data Flow</h2>
+        <div class="arch-flow">
+          <div class="arch-box">
+            <strong>Unreal Engine 5.8</strong>
+            <small><code>UAscensionCloudSubsystem</code><br>Async HTTP + JSON<br>Fallback if offline</small>
+          </div>
+          <div class="arrow">&rarr;</div>
+          <div class="arch-box">
+            <strong>K8s Service / Ingress</strong>
+            <small>NodePort <code>:30080</code><br><code>ascension.local</code><br>Load Balancing</small>
+          </div>
+          <div class="arrow">&rarr;</div>
+          <div class="arch-box" style="border-color: var(--cyan);">
+            <strong>FastAPI Deployment</strong>
+            <small>2 to 8 Pods via HPA<br><code>ConfigMap</code> + <code>Secret</code><br><code>/healthz</code> &amp; <code>/readyz</code></small>
+          </div>
+          <div class="arrow">&rarr;</div>
+          <div class="arch-box">
+            <strong>Data Tier</strong>
+            <small><strong>Redis 7</strong> Cache<br><strong>PostgreSQL 16</strong><br>StatefulSet + 2Gi PVC</small>
+          </div>
+        </div>
+
+        <div class="obs-strip">
+          <div class="arch-box">
+            <strong>API <code>/metrics</code> Endpoint</strong>
+            <small>Request rate, latency histograms, deaths, boss clears</small>
+          </div>
+          <div class="arrow">&rarr;</div>
+          <div class="arch-box">
+            <strong>Prometheus (<code>:30090</code>)</strong>
+            <small>Scrapes every 5s + tracks active replicas</small>
+          </div>
+          <div class="arrow">&rarr;</div>
+          <div class="arch-box">
+            <strong>Grafana (<code>:30300</code>)</strong>
+            <small>Auto-provisioned real-time telemetry dashboards</small>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer"><span>Why not run UE Editor inside Docker? UE Linux containers are 50-100 GB &amp; need GPUs; decoupled microservices mirror real studios.</span><span>Slide 3 / 10</span></div>
+    </section>
+
+    <!-- SLIDE 4 -->
+    <section class="slide" data-notes="This slide summarizes every DevOps tool we used and why each tool was chosen, keeping things simple: Docker packages the app, Kind runs Kubernetes locally, Helm packages our K8s YAML templates, FastAPI handles requests quickly, Postgres stores runs safely, Redis caches reads, Prometheus and Grafana monitor everything, k6 stress-tests the cluster, and GitHub Actions automates CI/CD.">
+      <div>
+        <div class="eyebrow">03 // Technology Stack</div>
+        <h2>Tools Used &amp; Why Each One Matters</h2>
+        <div class="grid-4" style="margin-top: 8px;">
+          <div class="card">
+            <h3>Docker</h3>
+            <p>Packages FastAPI into a portable 285 MB non-root container so it runs identically on any laptop or cloud.</p>
+          </div>
+          <div class="card">
+            <h3>Kubernetes (Kind)</h3>
+            <p>Orchestrates containers across pods with self-healing health probes, Services, ConfigMaps &amp; Secrets.</p>
+          </div>
+          <div class="card orange">
+            <h3>K8s HPA + Metrics</h3>
+            <p><code>HorizontalPodAutoscaler</code> reads CPU via <code>metrics-server</code> to scale 2 &rarr; 8 pods automatically.</p>
+          </div>
+          <div class="card">
+            <h3>Helm v3</h3>
+            <p>Packages Kubernetes YAML into parameterized reusable templates (<code>Chart.yaml</code>, <code>values.yaml</code>).</p>
+          </div>
+          <div class="card green">
+            <h3>FastAPI + Uvicorn</h3>
+            <p>High-speed Python REST API + live Web Dashboard serving JSON endpoints and Prometheus metrics.</p>
+          </div>
+          <div class="card">
+            <h3>PostgreSQL + Redis</h3>
+            <p>Postgres <code>StatefulSet</code> + PVC guarantees durable data; Redis caches hot tuning &amp; leaderboard reads.</p>
+          </div>
+          <div class="card gold">
+            <h3>Prometheus + Grafana</h3>
+            <p>Scrapes <code>/metrics</code> every 5 seconds and visualizes latency, RPS, deaths, and fastest clears.</p>
+          </div>
+          <div class="card orange">
+            <h3>k6 + GitHub Actions</h3>
+            <p><code>k6</code> simulates 35 concurrent players; GitHub Actions runs <code>pytest</code>, <code>helm lint</code> &amp; Docker builds.</p>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer"><span>Every cloud component runs locally on Windows via WSL2 + Docker Desktop + Kind</span><span>Slide 4 / 10</span></div>
+    </section>
+
+    <!-- SLIDE 5 -->
+    <section class="slide" data-notes="Now let us walk through the exact implementation steps. Step 1 and Step 2 were building the Python FastAPI microservice and containerizing it. We built REST endpoints for tuning, events, and speedruns, added PostgreSQL connection pooling so concurrent connections stay fast, and wrote a non-root slim Dockerfile with a built-in healthcheck.">
+      <div>
+        <div class="eyebrow">04 // Implementation Steps 1 &amp; 2</div>
+        <h2>Step 1 &amp; 2: Microservice API &amp; Docker Container</h2>
+        <div class="grid-2" style="margin-top: 10px;">
+          <div class="card">
+            <h3>Step 1: FastAPI Microservice + Storage</h3>
+            <ul class="clean">
+              <li>Created REST API in <code>cloud/backend/app/main.py</code> with endpoints:
+                <code>GET/PUT /api/v1/tuning</code>, <code>POST /api/v1/events</code>, <code>POST /api/v1/runs</code>, <code>GET /api/v1/leaderboard</code>, <code>GET /api/v1/stats</code>.</li>
+              <li>Built a live HTML control dashboard served directly at <code>/</code> (preset buttons, custom sliders, live event stream).</li>
+              <li>Added <strong>PostgreSQL connection pooling</strong> + <strong>Redis caching</strong> (and automatic SQLite fallback for offline dev).</li>
+            </ul>
+          </div>
+          <div class="card orange">
+            <h3>Step 2: Production Dockerfile</h3>
+            <ul class="clean">
+              <li>Base image: lightweight <code>python:3.12-slim</code> (final image size ~285 MB).</li>
+              <li>Security best practice: runs as non-root user <code>ascension</code> (UID 10001).</li>
+              <li>Includes container <code>HEALTHCHECK</code> probing <code>/healthz</code>.</li>
+              <li>Added <code>cloud/docker-compose.yml</code> to spin up API + Postgres + Redis + Prometheus + Grafana locally.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer"><span>Lesson learned: Adding PostgreSQL connection pooling cut p(95) API latency from 893 ms down to 18 ms!</span><span>Slide 5 / 10</span></div>
+    </section>
+
+    <!-- SLIDE 6 -->
+    <section class="slide" data-notes="Step 3 was deploying the whole stack into Kubernetes using Kind and packaging it with Helm. Instead of manually running containers, we declared 10 Kubernetes manifests inside cloud/k8s: Namespace, ConfigMap for default tuning, Secret for database passwords, a PostgreSQL StatefulSet with persistent storage, Redis, our 2-replica FastAPI Deployment, an HPA autoscaler, Prometheus, Grafana, and Ingress.">
+      <div>
+        <div class="eyebrow">05 // Implementation Step 3</div>
+        <h2>Step 3: Kubernetes Orchestration &amp; Helm Chart</h2>
+        <div class="grid-2" style="margin-top: 10px;">
+          <div class="card">
+            <h3>10 Declarative Manifests (<code>cloud/k8s/</code>)</h3>
+            <ul class="clean">
+              <li><strong>Isolation &amp; Config:</strong> <code>Namespace</code> (<code>ascension-cloud</code>), <code>ConfigMap</code>, and opaque <code>Secret</code>.</li>
+              <li><strong>Stateful Persistence:</strong> Postgres <code>StatefulSet</code> + <code>2Gi PVC</code> + Redis cache + <code>wait-for-postgres</code> init container.</li>
+              <li><strong>Self-Healing &amp; Scaling:</strong> <code>livenessProbe</code> / <code>readinessProbe</code> + <code>HorizontalPodAutoscaler</code> (<code>2 &rarr; 8</code> pods at 50% CPU).</li>
+              <li><strong>Observability:</strong> Prometheus + auto-provisioned Grafana ConfigMaps.</li>
+            </ul>
+          </div>
+          <div class="card green">
+            <h3>Helm Chart + 1-Command Automation</h3>
+            <ul class="clean">
+              <li>Packaged deployment, service, and HPA into Helm chart <code>cloud/helm/ascension-cloud/</code> (validated with <code>helm lint</code> &amp; <code>helm template</code>).</li>
+              <li>Created <code>Setup-DockerAndK8s.ps1</code> (enables WSL2, installs Docker Desktop, <code>kubectl</code>, <code>kind</code>, <code>helm</code>, <code>k6</code>).</li>
+              <li>Created <code>Deploy-AscensionK8s.ps1</code> (builds image, creates Kind cluster, patches <code>metrics-server</code>, rolls out all pods).</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer"><span>Kind exposes ports 30080 (API/Web), 30090 (Prometheus), and 30300 (Grafana) directly on localhost</span><span>Slide 6 / 10</span></div>
+    </section>
+
+    <!-- SLIDE 7 -->
+    <section class="slide" data-notes="Step 4 was integrating Unreal Engine 5.8 C++ with the cloud backend. I added UE's HTTP and Json modules in Ascension.Build.cs and created UAscensionCloudSubsystem. Whenever you cross a checkpoint, die, or defeat the boss, Unreal sends non-blocking JSON telemetry. It also polls /api/v1/tuning every 6 seconds so changing a preset on the website immediately updates gravity, player speed, and boss difficulty in-game.">
+      <div>
+        <div class="eyebrow">06 // Implementation Step 4</div>
+        <h2>Step 4: Unreal Engine 5.8 C++ Cloud Integration</h2>
+        <div class="grid-3" style="margin-top: 10px;">
+          <div class="card">
+            <h3><code>UAscensionCloudSubsystem</code></h3>
+            <p>A UE5 <code>UGameInstanceSubsystem</code> using Unreal's built-in <code>HTTP</code>, <code>Json</code>, and <code>JsonUtilities</code> modules. Runs asynchronously with a 2s timeout so gameplay never stutters.</p>
+          </div>
+          <div class="card orange">
+            <h3>Gameplay Telemetry Hooks</h3>
+            <p>Wired into <code>ACheckpointTriggerVolume</code>, <code>AAscensionCharacter</code> (deaths/respawns), and <code>AAscensionBossBase</code> (encounter start, Phase 2, boss defeat leaderboard post).</p>
+          </div>
+          <div class="card green">
+            <h3>Live Cloud Tuning</h3>
+            <p><code>UParkourMovementComponent</code> reads live Gravity &amp; Speed multipliers; <code>AAscensionBossBase</code> reads Boss HP &amp; Cadence multipliers; <code>AAscensionHUD</code> shows live connection badge.</p>
+          </div>
+        </div>
+        <div class="card" style="margin-top: 14px;">
+          <h3>Built-in Console Debug Commands</h3>
+          <p><code>Ascension.CloudStatus</code> &bull; <code>Ascension.RefreshTuning</code> &bull; <code>Ascension.SendTestRun</code> &bull; <code>Ascension.SetCloudUrl http://...</code></p>
+        </div>
+      </div>
+      <div class="slide-footer"><span>Graceful Offline Fallback: If Kubernetes is offline, all multipliers safely stay at 1.0x with zero crashes.</span><span>Slide 7 / 10</span></div>
+    </section>
+
+    <!-- SLIDE 8 -->
+    <section class="slide" data-notes="Step 5 was adding automated testing, observability dashboards, and CI/CD automation. Every change is verified with pytest integration tests, YAML/Helm linting, and a GitHub Actions pipeline ready to push Docker images to GitHub Container Registry. Meanwhile Prometheus scrapes custom game metrics and feeds Grafana.">
+      <div>
+        <div class="eyebrow">07 // Implementation Step 5</div>
+        <h2>Step 5: Testing, Observability &amp; CI/CD Pipeline</h2>
+        <div class="grid-2" style="margin-top: 10px;">
+          <div class="card">
+            <h3>Automated Tests &amp; GitHub Actions CI/CD</h3>
+            <ul class="clean">
+              <li><strong><code>pytest</code> Integration Suite:</strong> Verifies health/readiness probes, live tuning presets, speedrun ranking, and Prometheus metrics (<strong>3/3 passing</strong>).</li>
+              <li><strong>Helm &amp; Manifest Checks:</strong> <code>helm lint</code> + <code>helm template</code> + YAML validation across 18 files (0 errors).</li>
+              <li><strong>GitHub Actions (<code>cloud/ci/cloud-ci-cd.yml</code>):</strong> Automated test, lint, and Docker Buildx image push to <code>ghcr.io</code>.</li>
+            </ul>
+          </div>
+          <div class="card gold">
+            <h3>Prometheus Metrics &amp; Grafana</h3>
+            <ul class="clean">
+              <li><code>ascension_http_requests_total</code> &amp; P95 latency histogram</li>
+              <li><code>ascension_telemetry_events_total</code> (checkpoints, deaths, boss phases)</li>
+              <li><code>ascension_runs_completed_total</code> &amp; <code>ascension_best_clear_time_seconds</code></li>
+              <li><code>ascension_tuning_gravity_multiplier</code> &amp; speed gauges</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer"><span>Auto-provisioned Grafana dashboard renders immediately on cluster startup</span><span>Slide 8 / 10</span></div>
+    </section>
+
+    <!-- SLIDE 9 -->
+    <section class="slide" data-notes="Step 6 is our real load test proof using Grafana k6. We simulated 35 concurrent virtual Unreal clients hammering the Kubernetes cluster for 25 seconds, sending 11,371 HTTP requests. The cluster achieved 454.8 requests per second with zero errors and an average latency of 9.64 milliseconds. Most importantly, CPU hit 103 percent of the 50 percent target, and Kubernetes HPA scaled the API pods automatically from 2 up to 8!">
+      <div>
+        <div class="eyebrow">08 // Implementation Step 6 &amp; Benchmark Results</div>
+        <h2>Step 6: <code>k6</code> Load Test &amp; Live Kubernetes Autoscaling</h2>
+        <div class="grid-4" style="margin: 12px 0;">
+          <div class="card">
+            <div style="font-size:0.82rem; color:var(--muted)">THROUGHPUT</div>
+            <div class="stat-val cyan">454.8/s</div>
+            <p>11,371 total requests across 35 virtual users</p>
+          </div>
+          <div class="card green">
+            <div style="font-size:0.82rem; color:var(--muted)">RELIABILITY</div>
+            <div class="stat-val">100%</div>
+            <p>0 failed requests (<code>0.00%</code> error rate)</p>
+          </div>
+          <div class="card">
+            <div style="font-size:0.82rem; color:var(--muted)">P95 LATENCY</div>
+            <div class="stat-val cyan">18.0 ms</div>
+            <p>Avg <code>9.64 ms</code> (threshold &lt; 500 ms)</p>
+          </div>
+          <div class="card orange">
+            <div style="font-size:0.82rem; color:var(--muted)">HPA AUTOSCALING</div>
+            <div class="stat-val orange">2 &rarr; 8</div>
+            <p>Pods scaled automatically at <code>103%/50%</code> CPU</p>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Performance Engineering Improvement Shown in Testing</h3>
+          <p>First load test without DB pooling hit <strong>893.8 ms p(95)</strong> at 65 req/s. Adding a thread-safe PostgreSQL connection pool in <code>db.py</code> boosted throughput <strong>7x</strong> to <strong>454.8 req/s</strong> and slashed p(95) latency by <strong>98%</strong> to <strong>18.04 ms</strong>.</p>
+        </div>
+      </div>
+      <div class="slide-footer"><span>Measured directly against Kind cluster NodePort http://127.0.0.1:30080</span><span>Slide 9 / 10</span></div>
+    </section>
+
+    <!-- SLIDE 10 -->
+    <section class="slide" data-notes="To wrap up, here are the main benefits and what we will show live right now: elastic pod scaling under load, instant cloud gameplay tuning in Unreal Engine without recompiling, full observability in Grafana, and portable setup. Let us switch to the terminal and browser for the live Kubernetes and Unreal Engine demonstration.">
+      <div>
+        <div class="eyebrow">09 // Benefits &amp; Live Classroom Demo</div>
+        <h2>Key Benefits &amp; Live Demo Walkthrough</h2>
+        <div class="grid-2" style="margin-top: 10px;">
+          <div class="card green">
+            <h3>Project Benefits</h3>
+            <ul class="clean">
+              <li><strong>Zero-Downtime Scalability:</strong> Self-healing probes + HPA scale capacity automatically under load.</li>
+              <li><strong>Live Operations Ready:</strong> Change game difficulty &amp; physics globally in seconds without UE5 patches.</li>
+              <li><strong>Production Observability:</strong> Instant visibility into API P95 latency, errors, and player progression.</li>
+              <li><strong>Portable &amp; Reproducible:</strong> One PowerShell script rebuilds the entire stack on any Windows laptop.</li>
+            </ul>
+          </div>
+          <div class="card orange">
+            <h3>Live Demo Sequence (3 Minutes)</h3>
+            <ul class="clean">
+              <li>1. Show running pods &amp; HPA in PowerShell: <code>kubectl get pods,svc,hpa -n ascension-cloud</code></li>
+              <li>2. Open Dashboard (<code>:30080</code>) &rarr; switch to <strong>Low-G Aerial Chaos</strong> &rarr; show UE5 gravity change live!</li>
+              <li>3. Trigger <code>Run-LoadTest.ps1</code> + watch pods scale <code>2 &rarr; 8</code> live in <code>kubectl get hpa,pods -w</code>.</li>
+              <li>4. Show real-time graphs &amp; RPS spike in Grafana (<code>:30300</code>).</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="slide-footer"><span>Thank you! Questions?</span><span>Slide 10 / 10</span></div>
+    </section>
+  </div>
+
+  <div class="notes-drawer" id="notes-drawer">
+    <strong>Speaker Notes:</strong> <span id="notes-text"></span>
+  </div>
+
+  <div class="progress"><div class="progress-bar" id="progress-bar"></div></div>
+</div>
+
+<script>
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const counter = document.getElementById('counter');
+  const progressBar = document.getElementById('progress-bar');
+  const notesDrawer = document.getElementById('notes-drawer');
+  const notesText = document.getElementById('notes-text');
+  const btnNotes = document.getElementById('btn-notes');
+  let index = 0;
+
+  function render() {
+    slides.forEach((s, i) => s.classList.toggle('active', i === index));
+    counter.textContent = `${index + 1} / ${slides.length}`;
+    progressBar.style.width = `${((index + 1) / slides.length) * 100}%`;
+    notesText.textContent = slides[index].dataset.notes || '';
+  }
+
+  function nextSlide() {
+    if (index < slides.length - 1) { index++; render(); }
+  }
+
+  function prevSlide() {
+    if (index > 0) { index--; render(); }
+  }
+
+  function toggleNotes() {
+    const open = notesDrawer.classList.toggle('open');
+    btnNotes.classList.toggle('active', open);
+  }
+
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    } else {
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+      e.preventDefault();
+      nextSlide();
+    } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+      e.preventDefault();
+      prevSlide();
+    } else if (e.key === 'n' || e.key === 'N') {
+      toggleNotes();
+    } else if (e.key === 'f' || e.key === 'F') {
+      toggleFullscreen();
+    }
+  });
+
+  render();
+</script>
+</body>
+</html>

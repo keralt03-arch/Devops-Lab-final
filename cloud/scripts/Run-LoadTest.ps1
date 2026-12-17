@@ -12,7 +12,7 @@ $Tools = Get-AscensionTools
 $CloudRoot = Split-Path -Parent $PSScriptRoot
 
 if (-not $Tools.k6) {
-    throw "k6.exe not found (expected D:\DevOpsTools\bin\k6.exe)."
+    throw "k6.exe not found. Run cloud\scripts\Setup-DockerAndK8s.ps1 as Administrator first."
 }
 
 $env:ASCENSION_CLOUD_URL = $TargetUrl

@@ -11,9 +11,9 @@ $ErrorActionPreference = "Stop"
 $Tools = Get-AscensionTools
 $CloudRoot = Split-Path -Parent $PSScriptRoot
 
-if (-not $Tools.docker) { throw "Docker CLI not found." }
-if (-not $Tools.kind) { throw "kind.exe not found (expected D:\DevOpsTools\bin\kind.exe)." }
-if (-not $Tools.kubectl) { throw "Working kubectl.exe not found." }
+if (-not $Tools.docker) { throw "Docker CLI not found. Run cloud\scripts\Setup-DockerAndK8s.ps1 as Administrator first." }
+if (-not $Tools.kind) { throw "kind.exe not found. Run cloud\scripts\Setup-DockerAndK8s.ps1 as Administrator first." }
+if (-not $Tools.kubectl) { throw "Working kubectl.exe not found. Run cloud\scripts\Setup-DockerAndK8s.ps1 as Administrator first." }
 
 $env:PATH = "$(Split-Path $Tools.docker);$(Split-Path $Tools.kubectl);$env:PATH"
 
