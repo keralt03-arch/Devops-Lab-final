@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ascension-cloud
+description: Helm chart for the Ascension UE 5.8 Telemetry, Leaderboard & Live-Tuning Cloud Stack
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

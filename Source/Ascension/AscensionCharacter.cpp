@@ -2,6 +2,7 @@
 
 #include "AscensionCharacter.h"
 #include "AscensionBossBase.h"
+#include "AscensionCloudSubsystem.h"
 #include "AscensionHUD.h"
 #include "CombatTargetComponent.h"
 #include "Animation/AnimInstance.h"
@@ -328,6 +329,11 @@ void AAscensionCharacter::BeginPlay()
 	bIsDead = false;
 	LastCheckpointTransform = GetActorTransform();
 	OnHealthChanged.Broadcast(CurrentHealth, MaxHealth);
+
+	if (UAscensionCloudSubsystem* Cloud = UAscensionCloudSubsystem::Get(this))
+	{
+		Cloud->StartNewRun(true);
+	}
 }
 
 void AAscensionCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -788,6 +794,11 @@ void AAscensionCharacter::HandlePlayerDeath()
 
 	OnPlayerDied.Broadcast();
 
+	if (UAscensionCloudSubsystem* Cloud = UAscensionCloudSubsystem::Get(this))
+	{
+		Cloud->NotifyPlayerDied(TEXT("CombatOrHazard"));
+	}
+
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(RespawnTimerHandle);
@@ -839,8 +850,16 @@ void AAscensionCharacter::RespawnAtCheckpoint()
 		PC->SetControlRotation(RespawnRot);
 		if (AAscensionHUD* HUD = Cast<AAscensionHUD>(PC->GetHUD()))
 		{
+			const bool bWasDemoComplete = HUD->IsDemoComplete();
 			HUD->SetCinematicRevealMode(false);
 			HUD->SetDemoComplete(false);
+			if (bWasDemoComplete)
+			{
+				if (UAscensionCloudSubsystem* Cloud = UAscensionCloudSubsystem::Get(this))
+				{
+					Cloud->StartNewRun(true);
+				}
+			}
 		}
 	}
 

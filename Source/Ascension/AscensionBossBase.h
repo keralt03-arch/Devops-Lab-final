@@ -341,6 +341,7 @@ protected:
 
 private:
 	FTransform InitialWorldTransform = FTransform::Identity;
+	float BaseMaxHealth = 1200.0f;
 	FVector TopCoreClosedRelLocation = FVector(0.0f, 0.0f, 320.0f);
 	FVector TopCoreOpenRelLocation = FVector(0.0f, 0.0f, 365.0f);
 	FVector TopShieldClosedRelLocation = FVector(0.0f, 0.0f, 342.0f);

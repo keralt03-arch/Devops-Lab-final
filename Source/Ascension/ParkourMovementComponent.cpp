@@ -3,6 +3,7 @@
 #include "ParkourMovementComponent.h"
 
 #include "AscensionCharacter.h"
+#include "AscensionCloudSubsystem.h"
 #include "CombatTargetComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -240,27 +241,31 @@ bool UParkourMovementComponent::SweepSlideFloor(float ExtraDistance, FHitResult&
 float UParkourMovementComponent::GetBaseGroundMaxSpeed() const
 {
     const FParkourTuning& Tuning = GetTuning();
+    const UAscensionCloudSubsystem* Cloud = UAscensionCloudSubsystem::Get(this);
+    const float CloudSpeedMult = Cloud != nullptr ? Cloud->GetLiveTuning().SpeedMultiplier : 1.0f;
     if (IsCrouching() || bWantsToCrouch)
     {
-        return Tuning.MaxCrouchSpeed;
+        return Tuning.MaxCrouchSpeed * CloudSpeedMult;
     }
     if (IsSprinting())
     {
-        return Tuning.SprintSpeed;
+        return Tuning.SprintSpeed * CloudSpeedMult;
     }
-    return Tuning.MaxWalkSpeed;
+    return Tuning.MaxWalkSpeed * CloudSpeedMult;
 }
 
 float UParkourMovementComponent::GetMaxSpeed() const
 {
     const FParkourTuning& Tuning = GetTuning();
+    const UAscensionCloudSubsystem* Cloud = UAscensionCloudSubsystem::Get(this);
+    const float CloudSpeedMult = Cloud != nullptr ? Cloud->GetLiveTuning().SpeedMultiplier : 1.0f;
     if (IsGrappling())
     {
-        return Tuning.GrappleMaxSpeed;
+        return Tuning.GrappleMaxSpeed * CloudSpeedMult;
     }
     if (IsSliding() || IsWallRunning())
     {
-        const float ModeSpeed = IsWallRunning() ? Tuning.WallRunSpeed : Tuning.MaxWalkSpeed;
+        const float ModeSpeed = (IsWallRunning() ? Tuning.WallRunSpeed : Tuning.MaxWalkSpeed) * CloudSpeedMult;
         return FMath::Max(ModeSpeed, Velocity.Size2D());
     }
     if (IsFalling())
@@ -269,11 +274,11 @@ float UParkourMovementComponent::GetMaxSpeed() const
         {
             // Preserve existing airborne momentum while crouched in air so jump->crouch->air-jump carries into a slide,
             // without allowing acceleration up to sprint speed from crouch.
-            return FMath::Max(Tuning.MaxCrouchSpeed, Velocity.Size2D());
+            return FMath::Max(Tuning.MaxCrouchSpeed * CloudSpeedMult, Velocity.Size2D());
         }
         return IsSprinting()
-            ? FMath::Max(Tuning.SprintSpeed, IsRecoilFrictionBypassed() ? Velocity.Size2D() : 0.0f)
-            : FMath::Max(Tuning.MaxWalkSpeed, IsRecoilFrictionBypassed() ? Velocity.Size2D() : 0.0f);
+            ? FMath::Max(Tuning.SprintSpeed * CloudSpeedMult, IsRecoilFrictionBypassed() ? Velocity.Size2D() : 0.0f)
+            : FMath::Max(Tuning.MaxWalkSpeed * CloudSpeedMult, IsRecoilFrictionBypassed() ? Velocity.Size2D() : 0.0f);
     }
 
     const float BaseFlatSpeed = GetBaseGroundMaxSpeed();
@@ -514,7 +519,9 @@ void UParkourMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaSe
 
     Super::UpdateCharacterStateBeforeMovement(DeltaSeconds);
 
-    const float DesiredGravity = Tuning.Gravity;
+    const UAscensionCloudSubsystem* Cloud = UAscensionCloudSubsystem::Get(this);
+    const float CloudGravityMult = Cloud != nullptr ? Cloud->GetLiveTuning().GravityMultiplier : 1.0f;
+    const float DesiredGravity = FMath::Clamp(Tuning.Gravity * CloudGravityMult, 0.25f, 5.0f);
     if (!FMath::IsNearlyEqual(GravityScale, DesiredGravity))
     {
         GravityScale = DesiredGravity;
@@ -1053,7 +1060,9 @@ void UParkourMovementComponent::PhysWallRun(float DeltaTime, int32 Iterations)
         return;
     }
 
-    const float HorizontalSpeed = FMath::Max(Velocity.Size2D(), GetTuning().WallRunSpeed);
+    const UAscensionCloudSubsystem* Cloud = UAscensionCloudSubsystem::Get(this);
+    const float CloudSpeedMult = Cloud != nullptr ? Cloud->GetLiveTuning().SpeedMultiplier : 1.0f;
+    const float HorizontalSpeed = FMath::Max(Velocity.Size2D(), GetTuning().WallRunSpeed * CloudSpeedMult);
     Velocity.X = WallRunDirection.X * HorizontalSpeed;
     Velocity.Y = WallRunDirection.Y * HorizontalSpeed;
     Velocity.Z += GetGravityZ() * GetTuning().WallRunGravityScale * DeltaTime;

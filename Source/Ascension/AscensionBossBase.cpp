@@ -2,6 +2,7 @@
 
 #include "AscensionBossBase.h"
 #include "AscensionCharacter.h"
+#include "AscensionCloudSubsystem.h"
 #include "AscensionHUD.h"
 #include "CombatTargetComponent.h"
 #include "SkyDroneEnemy.h"
@@ -252,6 +253,7 @@ void AAscensionBossBase::BeginPlay()
 
 	Tags.AddUnique(FName(TEXT("GrapplePoint")));
 	InitialWorldTransform = GetActorTransform();
+	BaseMaxHealth = FMath::Max(100.0f, MaxHealth);
 
 	if (ArmorPlateMaterial != nullptr)
 	{
@@ -358,6 +360,12 @@ void AAscensionBossBase::StartBossEncounter()
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(DroneReplenishTimerHandle);
+	}
+
+	if (UAscensionCloudSubsystem* Cloud = UAscensionCloudSubsystem::Get(this))
+	{
+		MaxHealth = FMath::Max(100.0f, BaseMaxHealth * Cloud->GetLiveTuning().BossHealthMultiplier);
+		Cloud->NotifyBossEncounterStarted();
 	}
 
 	CurrentHealth = MaxHealth;
@@ -486,6 +494,10 @@ void AAscensionBossBase::ResetBoss()
 
 	CurrentState = EBossState::Dormant;
 	CurrentPhase = 1;
+	if (const UAscensionCloudSubsystem* Cloud = UAscensionCloudSubsystem::Get(this))
+	{
+		MaxHealth = FMath::Max(100.0f, BaseMaxHealth * Cloud->GetLiveTuning().BossHealthMultiplier);
+	}
 	CurrentHealth = MaxHealth;
 	StateElapsed = 0.0f;
 	HitFlashRemaining = 0.0f;
@@ -539,7 +551,9 @@ void AAscensionBossBase::Tick(float DeltaTime)
 	}
 
 	StateElapsed += DeltaTime;
-	const float CadenceScale = (CurrentPhase >= 2) ? FMath::Max(1.0f, Phase2CadenceMultiplier) : 1.0f;
+	const UAscensionCloudSubsystem* Cloud = UAscensionCloudSubsystem::Get(this);
+	const float CloudCadence = Cloud != nullptr ? Cloud->GetLiveTuning().BossCadenceMultiplier : 1.0f;
+	const float CadenceScale = ((CurrentPhase >= 2) ? FMath::Max(1.0f, Phase2CadenceMultiplier) : 1.0f) * CloudCadence;
 	AAscensionCharacter* PlayerChar = Cast<AAscensionCharacter>(UGameplayStatics::GetPlayerCharacter(this, 0));
 
 	switch (CurrentState)
@@ -894,6 +908,10 @@ void AAscensionBossBase::EnterState(EBossState NewState)
 			}
 		}
 		OnBossPhaseChanged.Broadcast(2);
+		if (UAscensionCloudSubsystem* Cloud = UAscensionCloudSubsystem::Get(this))
+		{
+			Cloud->NotifyBossPhaseChanged(2, CurrentHealth);
+		}
 		PushBossHUDStatus();
 		break;
 
@@ -1272,6 +1290,11 @@ void AAscensionBossBase::HandleBossDefeated()
 			HUD->ClearTrackedBoss();
 			HUD->SetDemoComplete(true);
 		}
+	}
+
+	if (UAscensionCloudSubsystem* Cloud = UAscensionCloudSubsystem::Get(this))
+	{
+		Cloud->NotifyBossDefeated(BossDisplayName.ToString());
 	}
 
 	OnBossDefeated.Broadcast();

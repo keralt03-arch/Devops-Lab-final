@@ -4,6 +4,7 @@
 #include "Ascension.h"
 #include "AscensionBossBase.h"
 #include "AscensionCharacter.h"
+#include "AscensionCloudSubsystem.h"
 #include "AscensionHUD.h"
 #include "Components/ArrowComponent.h"
 #include "Components/BoxComponent.h"
@@ -82,6 +83,10 @@ void ACheckpointTriggerVolume::HandleTriggerBeginOverlap(
 	if (bRespawnOnOverlap)
 	{
 		UE_LOG(LogAscension, Log, TEXT("Pit hazard %s respawning %s at checkpoint"), *GetName(), *PlayerChar->GetName());
+		if (UAscensionCloudSubsystem* Cloud = UAscensionCloudSubsystem::Get(this))
+		{
+			Cloud->NotifyPlayerDied(GetActorLabel());
+		}
 		PlayerChar->RespawnAtCheckpoint();
 		return;
 	}
@@ -92,6 +97,11 @@ void ACheckpointTriggerVolume::HandleTriggerBeginOverlap(
 
 	UE_LOG(LogAscension, Log, TEXT("Checkpoint %s activated for %s at %s"),
 		*GetName(), *PlayerChar->GetName(), *CheckpointXform.GetLocation().ToCompactString());
+
+	if (UAscensionCloudSubsystem* Cloud = UAscensionCloudSubsystem::Get(this))
+	{
+		Cloud->NotifyCheckpointReached(GetActorLabel(), PlayerChar->GetCurrentSpeed2D());
+	}
 
 	if (bShowHUDConfirmation && !CheckpointConfirmationText.IsEmpty())
 	{

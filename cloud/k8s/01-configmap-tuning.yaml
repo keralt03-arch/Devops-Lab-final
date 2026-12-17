@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ascension-tuning-config
+  namespace: ascension-cloud
+data:
+  DEFAULT_PRESET: "standard"
+  DEFAULT_GRAVITY_MULT: "1.0"
+  DEFAULT_SPEED_MULT: "1.0"
+  DEFAULT_BOSS_HP_MULT: "1.0"
+  DEFAULT_BOSS_CADENCE_MULT: "1.0"
+  DEFAULT_SERVER_MSG: "KUBERNETES CLUSTER: LIVE TUNING"
+  REDIS_URL: "redis://redis:6379/0"

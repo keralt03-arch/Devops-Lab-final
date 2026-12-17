@@ -1,0 +1,33 @@
+replicaCount: 2
+
+image:
+  repository: ascension-cloud-api
+  tag: local
+  pullPolicy: IfNotPresent
+
+service:
+  type: NodePort
+  port: 8080
+  nodePort: 30080
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 8
+  targetCPUUtilizationPercentage: 50
+
+tuningDefaults:
+  preset: standard
+  gravityMultiplier: "1.0"
+  speedMultiplier: "1.0"
+  bossHealthMultiplier: "1.0"
+  bossCadenceMultiplier: "1.0"
+  serverMessage: "HELM RELEASE: ASCENSION CLOUD"
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 350m
+    memory: 256Mi

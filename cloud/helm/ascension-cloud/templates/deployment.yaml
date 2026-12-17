@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-api
+  labels:
+    app: {{ .Release.Name }}-api
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-api
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-api
+    spec:
+      containers:
+        - name: api
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: 8080
+          env:
+            - name: DEFAULT_PRESET
+              value: {{ .Values.tuningDefaults.preset | quote }}
+            - name: DEFAULT_GRAVITY_MULT
+              value: {{ .Values.tuningDefaults.gravityMultiplier | quote }}
+            - name: DEFAULT_SPEED_MULT
+              value: {{ .Values.tuningDefaults.speedMultiplier | quote }}
+            - name: DEFAULT_BOSS_HP_MULT
+              value: {{ .Values.tuningDefaults.bossHealthMultiplier | quote }}
+            - name: DEFAULT_BOSS_CADENCE_MULT
+              value: {{ .Values.tuningDefaults.bossCadenceMultiplier | quote }}
+            - name: DEFAULT_SERVER_MSG
+              value: {{ .Values.tuningDefaults.serverMessage | quote }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 8
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}

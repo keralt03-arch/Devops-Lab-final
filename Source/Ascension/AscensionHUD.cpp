@@ -2,6 +2,7 @@
 
 #include "AscensionHUD.h"
 #include "AscensionCharacter.h"
+#include "AscensionCloudSubsystem.h"
 #include "ParkourMovementComponent.h"
 #include "WeaponBase.h"
 #include "WeaponSwapComponent.h"
@@ -297,6 +298,23 @@ void AAscensionHUD::DrawHUD()
 		}
 
 		DrawBossHealthBar(Canvas->ClipX);
+
+		if (const UAscensionCloudSubsystem* Cloud = UAscensionCloudSubsystem::Get(this))
+		{
+			if (GEngine != nullptr && Cloud->IsTelemetryEnabled())
+			{
+				UFont* CloudFont = GEngine->GetSmallFont();
+				const FString StatusText = Cloud->GetHUDStatusText();
+				float CloudW = 0.0f;
+				float CloudH = 0.0f;
+				GetTextSize(StatusText, CloudW, CloudH, CloudFont);
+				DrawRect(FLinearColor(0.02f, 0.04f, 0.07f, 0.65f), 28.0f, 22.0f, CloudW + 20.0f, CloudH + 10.0f);
+				const FLinearColor CloudColor = Cloud->IsConnected()
+					? FLinearColor(0.22f, 0.94f, 0.86f, 0.95f)
+					: FLinearColor(0.62f, 0.68f, 0.76f, 0.82f);
+				DrawText(StatusText, CloudColor, 38.0f, 27.0f, CloudFont);
+			}
+		}
 
 		if (!CheckpointMessage.IsEmpty() && GEngine != nullptr)
 		{
