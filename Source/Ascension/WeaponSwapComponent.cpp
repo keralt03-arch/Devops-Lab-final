@@ -2,6 +2,7 @@
 
 #include "WeaponSwapComponent.h"
 #include "AscensionCharacter.h"
+#include "AscensionVFXHelper.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Components/SceneComponent.h"
@@ -135,7 +136,7 @@ void UWeaponSwapComponent::HandleInteractPressed()
 
 void UWeaponSwapComponent::HandleFirePressed()
 {
-	if (bIsAnimatingPickup || CurrentWeapon == nullptr)
+	if (bIsAnimatingPickup || IsKatanaSlashHolstering() || CurrentWeapon == nullptr)
 	{
 		return;
 	}
@@ -174,7 +175,19 @@ void UWeaponSwapComponent::HandleReloadPressed()
 	{
 		PlayMontageSafe(Config->ReloadMontage.Get());
 	}
-	PlaySoundAtOwnerSafe(Config->ReloadSFX.Get());
+	PlaySoundAtOwnerSafe(Config->ReloadMagOutSFX != nullptr ? Config->ReloadMagOutSFX.Get() : Config->ReloadSFX.Get());
+	if (Config->ReloadMagOutSFX != nullptr && Config->ReloadSFX != nullptr && Config->ReloadMagOutSFX != Config->ReloadSFX)
+	{
+		PlaySoundAtOwnerSafe(Config->ReloadSFX.Get());
+	}
+	if (Config->ReloadVFX != nullptr && WeaponHoldPoint != nullptr)
+	{
+		UAscensionVFXLibrary::SpawnLumenSafeNiagaraAtLocation(
+			this,
+			Config->ReloadVFX.Get(),
+			WeaponHoldPoint->GetComponentLocation(),
+			WeaponHoldPoint->GetComponentRotation());
+	}
 
 	GetWorld()->GetTimerManager().ClearTimer(ReloadTimerHandle);
 	GetWorld()->GetTimerManager().SetTimer(ReloadTimerHandle, this, &UWeaponSwapComponent::FinishReload, ActiveReloadDuration, false);
@@ -202,6 +215,32 @@ void UWeaponSwapComponent::TriggerMeleePunch()
 	CurrentMeleeRotation = FRotator(-14.0f, -24.0f, 22.0f);
 }
 
+void UWeaponSwapComponent::TriggerKatanaHolsterDip(float Duration)
+{
+	KatanaHolsterDuration = FMath::Max(0.12f, Duration);
+	KatanaHolsterRemaining = KatanaHolsterDuration;
+	if (CurrentWeapon != nullptr)
+	{
+		// Stop trigger fire during the slash without touching bIsReloading or ReloadTimerHandle.
+		CurrentWeapon->StopFire();
+	}
+}
+
+void UWeaponSwapComponent::AddVelocityLagImpulse(const FVector& OffsetImpulse, float PitchImpulseDeg)
+{
+	ExternalLagOffset = (ExternalLagOffset + OffsetImpulse).BoundToBox(FVector(-8.0f, -6.0f, -8.0f), FVector(8.0f, 6.0f, 8.0f));
+	ExternalLagPitch = FMath::Clamp(ExternalLagPitch + PitchImpulseDeg, -9.0f, 9.0f);
+}
+
+float UWeaponSwapComponent::GetReloadProgress() const
+{
+	if (!bIsReloading || ActiveReloadDuration <= KINDA_SMALL_NUMBER)
+	{
+		return 0.0f;
+	}
+	return FMath::Clamp(ReloadElapsed / ActiveReloadDuration, 0.0f, 1.0f);
+}
+
 void UWeaponSwapComponent::CancelActiveActionsForDeath()
 {
 	CancelReload(true);
@@ -215,6 +254,11 @@ void UWeaponSwapComponent::CancelActiveActionsForDeath()
 	}
 	CurrentMeleeOffset = FVector::ZeroVector;
 	CurrentMeleeRotation = FRotator::ZeroRotator;
+	KatanaHolsterRemaining = 0.0f;
+	CurrentVelocityLagOffset = FVector::ZeroVector;
+	CurrentVelocityLagPitch = 0.0f;
+	ExternalLagOffset = FVector::ZeroVector;
+	ExternalLagPitch = 0.0f;
 	PendingRecoilPitch = 0.0f;
 	PendingRecoilYaw = 0.0f;
 }
@@ -578,6 +622,11 @@ void UWeaponSwapComponent::NotifyWeaponFired(const UWeaponConfigDataAsset* Confi
 
 void UWeaponSwapComponent::UpdateProceduralTransforms(float DeltaTime)
 {
+	if (KatanaHolsterRemaining > 0.0f)
+	{
+		KatanaHolsterRemaining = FMath::Max(0.0f, KatanaHolsterRemaining - DeltaTime);
+	}
+
 	AWeaponBase* Weapon = CurrentWeapon.Get();
 	if (Weapon == nullptr || bIsAnimatingPickup)
 	{
@@ -591,6 +640,23 @@ void UWeaponSwapComponent::UpdateProceduralTransforms(float DeltaTime)
 	CurrentKickPitch = FMath::FInterpTo(CurrentKickPitch, 0.0f, DeltaTime, KickRecoverySpeed);
 	CurrentMeleeOffset = FMath::VInterpTo(CurrentMeleeOffset, FVector::ZeroVector, DeltaTime, 14.0f);
 	CurrentMeleeRotation = FMath::RInterpTo(CurrentMeleeRotation, FRotator::ZeroRotator, DeltaTime, 14.0f);
+	ExternalLagOffset = FMath::VInterpTo(ExternalLagOffset, FVector::ZeroVector, DeltaTime, 12.0f);
+	ExternalLagPitch = FMath::FInterpTo(ExternalLagPitch, 0.0f, DeltaTime, 12.0f);
+
+	FVector TargetVelLag = ExternalLagOffset;
+	float TargetVelLagPitch = ExternalLagPitch;
+	if (const ACharacter* OwnerCharForLag = Cast<ACharacter>(GetOwner()))
+	{
+		const UParkourMovementComponent* Parkour = OwnerCharForLag->FindComponentByClass<UParkourMovementComponent>();
+		const float LagScale = Parkour != nullptr ? Parkour->GetTuning().WeaponVelocityLagScale : 0.0045f;
+		const float MaxLagZ = Parkour != nullptr ? Parkour->GetTuning().MaxWeaponVelocityLagZ : 5.0f;
+		const float VelZ = OwnerCharForLag->GetVelocity().Z;
+		const float LagZ = FMath::Clamp(-VelZ * LagScale, -MaxLagZ, MaxLagZ);
+		TargetVelLag.Z += LagZ;
+		TargetVelLagPitch += LagZ * 0.85f;
+	}
+	CurrentVelocityLagOffset = FMath::VInterpTo(CurrentVelocityLagOffset, TargetVelLag, DeltaTime, 13.0f);
+	CurrentVelocityLagPitch = FMath::FInterpTo(CurrentVelocityLagPitch, TargetVelLagPitch, DeltaTime, 13.0f);
 
 	const float SwayScale = Config != nullptr ? Config->WeaponSwayAmount : 1.5f;
 	const FVector2D ClampedLook(
@@ -640,14 +706,39 @@ void UWeaponSwapComponent::UpdateProceduralTransforms(float DeltaTime)
 		ReloadPitch = -14.0f * Weight;
 	}
 
+	FVector KatanaHolsterOffset = FVector::ZeroVector;
+	FRotator KatanaHolsterRot = FRotator::ZeroRotator;
+	if (KatanaHolsterRemaining > 0.0f && KatanaHolsterDuration > KINDA_SMALL_NUMBER)
+	{
+		const float SlashElapsed = 1.0f - FMath::Clamp(KatanaHolsterRemaining / KatanaHolsterDuration, 0.0f, 1.0f);
+		float DipWeight = 1.0f;
+		if (SlashElapsed < 0.24f)
+		{
+			DipWeight = FMath::InterpEaseOut(0.0f, 1.0f, SlashElapsed / 0.24f, 2.4f);
+		}
+		else if (SlashElapsed > 0.68f)
+		{
+			DipWeight = 1.0f - FMath::InterpEaseInOut(0.0f, 1.0f, (SlashElapsed - 0.68f) / 0.32f, 2.0f);
+		}
+		KatanaHolsterOffset = FVector(-10.0f, 9.0f, -27.0f) * DipWeight;
+		KatanaHolsterRot = FRotator(-36.0f, 14.0f, 20.0f) * DipWeight;
+	}
+
 	const FTransform BaseEquip = Config != nullptr ? Config->HandEquipOffset : FTransform::Identity;
 	const FVector SwayLoc(0.0f, SmoothedSway.X * 0.45f, -SmoothedSway.Y * 0.45f);
-	const FVector FinalRelLoc = BaseEquip.GetLocation() + CurrentKickOffset + CurrentMeleeOffset + SwayLoc + BobOffset + ReloadOffset;
+	const FVector FinalRelLoc = BaseEquip.GetLocation()
+		+ CurrentKickOffset
+		+ CurrentMeleeOffset
+		+ SwayLoc
+		+ BobOffset
+		+ ReloadOffset
+		+ CurrentVelocityLagOffset
+		+ KatanaHolsterOffset;
 
 	const FRotator CameraSpaceProcRot(
-		CurrentKickPitch + CurrentMeleeRotation.Pitch + SmoothedSway.Y * 0.75f + ReloadPitch,
-		CurrentMeleeRotation.Yaw + SmoothedSway.X * 0.9f,
-		ReloadRoll + CurrentMeleeRotation.Roll + SmoothedSway.X * 0.6f);
+		CurrentKickPitch + CurrentMeleeRotation.Pitch + SmoothedSway.Y * 0.75f + ReloadPitch + CurrentVelocityLagPitch + KatanaHolsterRot.Pitch,
+		CurrentMeleeRotation.Yaw + SmoothedSway.X * 0.9f + KatanaHolsterRot.Yaw,
+		ReloadRoll + CurrentMeleeRotation.Roll + SmoothedSway.X * 0.6f + KatanaHolsterRot.Roll);
 	const FQuat FinalRelRot = CameraSpaceProcRot.Quaternion() * BaseEquip.GetRotation();
 
 	Weapon->SetActorRelativeTransform(

@@ -9,8 +9,10 @@
 class AAscensionBossBase;
 class UArrowComponent;
 class UBoxComponent;
+class UNiagaraSystem;
 class UPrimitiveComponent;
 class USceneComponent;
+class USoundBase;
 struct FHitResult;
 
 /**
@@ -48,6 +50,12 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Checkpoint|UI", meta=(EditCondition="bShowHUDConfirmation"))
 	FText CheckpointConfirmationText = NSLOCTEXT("Ascension", "CheckpointReached", "CHECKPOINT REACHED");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Checkpoint|VFX")
+	TObjectPtr<UNiagaraSystem> ActivationBurstVFX = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Checkpoint|Audio")
+	TObjectPtr<USoundBase> ActivationChimeSFX = nullptr;
 
 protected:
 	UFUNCTION()

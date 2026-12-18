@@ -6,12 +6,15 @@
 #include "AscensionCharacter.h"
 #include "AscensionCloudSubsystem.h"
 #include "AscensionHUD.h"
+#include "AscensionVFXHelper.h"
 #include "Components/ArrowComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 
 ACheckpointTriggerVolume::ACheckpointTriggerVolume()
 {
@@ -91,9 +94,31 @@ void ACheckpointTriggerVolume::HandleTriggerBeginOverlap(
 		return;
 	}
 
+	const bool bFirstTimeReached = !bHasTriggered;
 	const FTransform CheckpointXform = RespawnPoint != nullptr ? RespawnPoint->GetComponentTransform() : GetActorTransform();
 	PlayerChar->SetCheckpointTransform(CheckpointXform);
 	bHasTriggered = true;
+
+	if (bFirstTimeReached && !bTriggerBossEncounter && GetWorld() != nullptr)
+	{
+		AAscensionStylizedFXActor::SpawnExpandingRing(
+			GetWorld(),
+			PlayerChar->GetActorLocation() - FVector(0.0f, 0.0f, 65.0f),
+			FRotator::ZeroRotator,
+			FLinearColor(0.18f, 0.96f, 0.86f, 1.0f),
+			36.0f,
+			210.0f,
+			10.0f,
+			0.38f);
+		if (ActivationBurstVFX != nullptr)
+		{
+			UAscensionVFXLibrary::SpawnLumenSafeNiagaraAtLocation(this, ActivationBurstVFX.Get(), PlayerChar->GetActorLocation());
+		}
+		if (ActivationChimeSFX != nullptr)
+		{
+			UGameplayStatics::PlaySound2D(this, ActivationChimeSFX.Get(), 0.55f, 1.0f);
+		}
+	}
 
 	UE_LOG(LogAscension, Log, TEXT("Checkpoint %s activated for %s at %s"),
 		*GetName(), *PlayerChar->GetName(), *CheckpointXform.GetLocation().ToCompactString());

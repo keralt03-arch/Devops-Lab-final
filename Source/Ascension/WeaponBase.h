@@ -9,6 +9,7 @@
 
 class AController;
 class UBoxComponent;
+class UNiagaraComponent;
 class UPrimitiveComponent;
 class USceneComponent;
 class USkeletalMeshComponent;
@@ -93,7 +94,8 @@ private:
 	void HandleFullAutoTick();
 	void ClearFireTimers();
 	void ClearThrowIgnore();
-	void PlaySoundSafe(USoundBase* Sound, const FVector& Location) const;
+	void StopThrownTrail();
+	void PlaySoundSafe(USoundBase* Sound, const FVector& Location, float VolumeMult = 1.0f, float PitchMult = 1.0f) const;
 
 	UFUNCTION()
 	void HandleCollisionHit(
@@ -111,6 +113,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Weapon|Components", meta=(AllowPrivateAccess="true"))
 	TObjectPtr<USkeletalMeshComponent> SkeletalMeshComp;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraComponent> ActiveThrownTrailComp = nullptr;
 
 	TWeakObjectPtr<UWeaponSwapComponent> OwningSwapComp;
 	TWeakObjectPtr<AActor> ThrowerActor;

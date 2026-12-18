@@ -14,6 +14,7 @@ class UCombatTargetComponent;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class UNiagaraComponent;
 class UNiagaraSystem;
 class USceneComponent;
 class USoundBase;
@@ -242,8 +243,35 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|VFX")
 	TObjectPtr<UNiagaraSystem> DefeatVFX = nullptr;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|VFX")
+	TObjectPtr<UNiagaraSystem> IntroSteamVFX = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|VFX")
+	TObjectPtr<UNiagaraSystem> ThrusterPlumeVFX = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|VFX")
+	TObjectPtr<UNiagaraSystem> ShockwaveWakeVFX = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|VFX")
+	TObjectPtr<UNiagaraSystem> BeamScorchVFX = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|VFX")
+	TObjectPtr<UNiagaraSystem> CritFlareVFX = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|VFX")
+	TObjectPtr<UNiagaraSystem> ArmorDeflectVFX = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|VFX")
+	TObjectPtr<UNiagaraSystem> DamageSmokeVFX = nullptr;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Audio")
 	TObjectPtr<USoundBase> ShockwaveSFX = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Audio")
+	TObjectPtr<USoundBase> ShockwaveChargeSFX = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Audio")
+	TObjectPtr<USoundBase> BeamTargetSirenSFX = nullptr;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Audio")
 	TObjectPtr<USoundBase> BeamFireSFX = nullptr;
@@ -255,6 +283,9 @@ public:
 	TObjectPtr<USoundBase> PhaseShiftSFX = nullptr;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Audio")
+	TObjectPtr<USoundBase> PetalHydraulicSFX = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Audio")
 	TObjectPtr<USoundBase> DefeatSFX = nullptr;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Audio")
@@ -262,6 +293,9 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Audio")
 	TObjectPtr<USoundBase> IntroArrivalSFX = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Boss|Audio")
+	TObjectPtr<USoundBase> VictoryFanfareSFX = nullptr;
 
 protected:
 	void EnterState(EBossState NewState);
@@ -276,6 +310,7 @@ protected:
 	void CleanupAddsAndHazards();
 	void HandleBossDefeated();
 	void UpdateDynamicMaterials(float DeltaTime);
+	void UpdateArticulatedPose(float DeltaTime);
 	void PushBossHUDStatus() const;
 
 	UFUNCTION()
@@ -298,7 +333,49 @@ protected:
 	TObjectPtr<USceneComponent> RotatingBodyPivot;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<UStaticMeshComponent> PelvisThrusterMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
 	TObjectPtr<UStaticMeshComponent> TorsoArmorMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<USceneComponent> HeadVisorPivot;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<UStaticMeshComponent> HeadVisorMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<UStaticMeshComponent> VisorOpticMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<USceneComponent> LeftShoulderPivot;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<UStaticMeshComponent> LeftPauldronMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<UStaticMeshComponent> LeftTurbineCageMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<USceneComponent> LeftForearmPivot;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<UStaticMeshComponent> LeftForearmCannonMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<USceneComponent> RightShoulderPivot;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<UStaticMeshComponent> RightPauldronMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<UStaticMeshComponent> RightTurbineCageMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<USceneComponent> RightForearmPivot;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<UStaticMeshComponent> RightForearmCannonMesh;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
 	TObjectPtr<UStaticMeshComponent> LeftFlankWeakPointMesh;
@@ -308,6 +385,30 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
 	TObjectPtr<UStaticMeshComponent> TopCoreShieldMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<USceneComponent> TopPetalPivot_0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<UStaticMeshComponent> TopPetalMesh_0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<USceneComponent> TopPetalPivot_1;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<UStaticMeshComponent> TopPetalMesh_1;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<USceneComponent> TopPetalPivot_2;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<UStaticMeshComponent> TopPetalMesh_2;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<USceneComponent> TopPetalPivot_3;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
+	TObjectPtr<UStaticMeshComponent> TopPetalMesh_3;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Boss|Components")
 	TObjectPtr<UStaticMeshComponent> TopCoreMesh;
@@ -334,6 +435,15 @@ protected:
 	TObjectPtr<UMaterialInstanceDynamic> BeamEffectMID = nullptr;
 
 	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> VisorOpticMID = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraComponent> ThrusterPlumeComp = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraComponent> LowHPSmokeComp = nullptr;
+
+	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> ActiveBeamAudioComp = nullptr;
 
 	UPROPERTY(Transient)
@@ -356,6 +466,23 @@ private:
 	bool bUseIntroGraceCooldown = false;
 	float StateElapsed = 0.0f;
 	float HitFlashRemaining = 0.0f;
+	float AnimClock = 0.0f;
+	float PetalOpenAlpha = 0.0f;
+	float HitFlinchPitch = 0.0f;
+	float HitFlinchYaw = 0.0f;
+	float HitShudderRemaining = 0.0f;
+	float BeamScorchVFXAccum = 0.0f;
+	float ShockwaveWakeVFXAccum = 0.0f;
+	float LowHPSparkAccum = 0.0f;
+	float DefeatElapsed = 0.0f;
+	int32 DefeatExplosionStage = 0;
+
+	FRotator SmoothedLeftShoulderRot = FRotator::ZeroRotator;
+	FRotator SmoothedRightShoulderRot = FRotator::ZeroRotator;
+	FRotator SmoothedLeftForearmRot = FRotator::ZeroRotator;
+	FRotator SmoothedRightForearmRot = FRotator::ZeroRotator;
+	FRotator SmoothedTorsoPoseRot = FRotator::ZeroRotator;
+	float SmoothedBodyHoverZ = 0.0f;
 
 	// Shockwave state
 	float ShockwaveCurrentRadius = 160.0f;

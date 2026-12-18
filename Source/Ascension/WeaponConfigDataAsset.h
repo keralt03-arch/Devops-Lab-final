@@ -71,11 +71,29 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon|VFX")
 	TObjectPtr<UNiagaraSystem> TracerVFX = nullptr;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon|VFX")
+	TObjectPtr<UNiagaraSystem> ShellEjectVFX = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon|VFX")
+	TObjectPtr<UNiagaraSystem> BoostBlastVFX = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon|VFX")
+	TObjectPtr<UNiagaraSystem> ReloadVFX = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon|VFX")
+	TObjectPtr<UNiagaraSystem> ThrownTrailVFX = nullptr;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon|Audio")
 	TObjectPtr<USoundBase> FireSFX = nullptr;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon|Audio")
+	TObjectPtr<USoundBase> BoostWhooshSFX = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon|Audio")
 	TObjectPtr<USoundBase> ReloadSFX = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon|Audio")
+	TObjectPtr<USoundBase> ReloadMagOutSFX = nullptr;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon|Audio")
 	TObjectPtr<USoundBase> EmptyClickSFX = nullptr;
@@ -85,6 +103,9 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon|Audio")
 	TObjectPtr<USoundBase> ThrowSFX = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon|Audio")
+	TObjectPtr<USoundBase> ThrowImpactSFX = nullptr;
 
 	// --- Firing & Ballistics ---
 

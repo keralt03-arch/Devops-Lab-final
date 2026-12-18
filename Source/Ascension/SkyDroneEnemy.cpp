@@ -3,7 +3,9 @@
 #include "SkyDroneEnemy.h"
 #include "AscensionCharacter.h"
 #include "AscensionHUD.h"
+#include "AscensionVFXHelper.h"
 #include "CombatTargetComponent.h"
+#include "Components/AudioComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -46,6 +48,18 @@ ASkyDroneEnemy::ASkyDroneEnemy()
 	ChassisMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	ChassisMesh->SetRelativeScale3D(FVector(0.85f, 1.30f, 0.28f));
 
+	LeftNacelleMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LeftNacelleMesh"));
+	LeftNacelleMesh->SetupAttachment(VisualPivot);
+	LeftNacelleMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	LeftNacelleMesh->SetRelativeLocationAndRotation(FVector(0.0f, -58.0f, -6.0f), FRotator(0.0f, 0.0f, -14.0f));
+	LeftNacelleMesh->SetRelativeScale3D(FVector(0.55f, 0.24f, 0.24f));
+
+	RightNacelleMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RightNacelleMesh"));
+	RightNacelleMesh->SetupAttachment(VisualPivot);
+	RightNacelleMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	RightNacelleMesh->SetRelativeLocationAndRotation(FVector(0.0f, 58.0f, -6.0f), FRotator(0.0f, 0.0f, 14.0f));
+	RightNacelleMesh->SetRelativeScale3D(FVector(0.55f, 0.24f, 0.24f));
+
 	ThrusterRingMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ThrusterRingMesh"));
 	ThrusterRingMesh->SetupAttachment(VisualPivot);
 	ThrusterRingMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -80,6 +94,8 @@ ASkyDroneEnemy::ASkyDroneEnemy()
 	if (CubeMeshFinder.Succeeded())
 	{
 		ChassisMesh->SetStaticMesh(CubeMeshFinder.Object);
+		LeftNacelleMesh->SetStaticMesh(CubeMeshFinder.Object);
+		RightNacelleMesh->SetStaticMesh(CubeMeshFinder.Object);
 	}
 
 	CombatTargetComp = CreateDefaultSubobject<UCombatTargetComponent>(TEXT("CombatTarget"));
@@ -134,11 +150,52 @@ void ASkyDroneEnemy::BeginPlay()
 		PlayerChar->OnPlayerRespawned.AddUniqueDynamic(this, &ASkyDroneEnemy::HandlePlayerRespawned);
 	}
 
+	if (ThrusterPlumeVFX != nullptr)
+	{
+		if (LeftNacelleMesh != nullptr && LeftThrusterVFXComp == nullptr)
+		{
+			LeftThrusterVFXComp = UAscensionVFXLibrary::SpawnLumenSafeNiagaraAttached(
+				ThrusterPlumeVFX.Get(),
+				LeftNacelleMesh.Get(),
+				NAME_None,
+				FVector(0.0f, 0.0f, -18.0f),
+				FRotator(-90.0f, 0.0f, 0.0f),
+				FVector(0.45f),
+				false);
+		}
+		if (RightNacelleMesh != nullptr && RightThrusterVFXComp == nullptr)
+		{
+			RightThrusterVFXComp = UAscensionVFXLibrary::SpawnLumenSafeNiagaraAttached(
+				ThrusterPlumeVFX.Get(),
+				RightNacelleMesh.Get(),
+				NAME_None,
+				FVector(0.0f, 0.0f, -18.0f),
+				FRotator(-90.0f, 0.0f, 0.0f),
+				FVector(0.45f),
+				false);
+		}
+	}
+
+	if (HoverHumSFX != nullptr && VisualPivot != nullptr && HoverHumAudioComp == nullptr)
+	{
+		HoverHumAudioComp = UGameplayStatics::SpawnSoundAttached(HoverHumSFX.Get(), VisualPivot.Get());
+		if (HoverHumAudioComp != nullptr)
+		{
+			HoverHumAudioComp->SetVolumeMultiplier(0.35f);
+		}
+	}
+
 	ResetDrone();
+	bHasCompletedInitialSpawn = true;
 }
 
 void ASkyDroneEnemy::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (HoverHumAudioComp != nullptr)
+	{
+		HoverHumAudioComp->Stop();
+		HoverHumAudioComp = nullptr;
+	}
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(RespawnTimerHandle);
@@ -173,13 +230,22 @@ void ASkyDroneEnemy::Tick(float DeltaTime)
 			? (0.5f * FMath::Sin(MovementElapsed * PatrolSpeed))
 			: (0.5f * (1.0f - FMath::Cos(MovementElapsed * PatrolSpeed)));
 		TargetLocation += PatrolOffset * Alpha;
+
+		if (VisualPivot != nullptr)
+		{
+			const float VelSign = bPatrolSymmetricAroundSpawn
+				? FMath::Cos(MovementElapsed * PatrolSpeed)
+				: FMath::Sin(MovementElapsed * PatrolSpeed);
+			const FRotator BankRot(0.0f, 0.0f, FMath::Clamp(VelSign * 11.0f, -12.0f, 12.0f));
+			VisualPivot->SetRelativeRotation(FMath::RInterpTo(VisualPivot->GetRelativeRotation(), BankRot, DeltaTime, 6.0f));
+		}
 	}
 
 	SetActorLocation(TargetLocation, false, nullptr, ETeleportType::TeleportPhysics);
 
 	if (ThrusterRingMesh != nullptr)
 	{
-		ThrusterRingMesh->AddLocalRotation(FRotator(0.0f, 110.0f * DeltaTime, 0.0f));
+		ThrusterRingMesh->AddLocalRotation(FRotator(0.0f, 135.0f * DeltaTime, 0.0f));
 	}
 
 	UpdateVisualFeedback(DeltaTime);
@@ -212,7 +278,24 @@ float ASkyDroneEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageE
 
 	if (VisualPivot != nullptr)
 	{
-		VisualPivot->SetRelativeScale3D(FVector(1.14f));
+		VisualPivot->SetRelativeScale3D(FVector(1.16f));
+		VisualPivot->AddLocalRotation(FRotator(FMath::RandRange(-9.0f, 9.0f), 0.0f, FMath::RandRange(-11.0f, 11.0f)));
+	}
+	if (AppliedDamage >= 35.0f && GetWorld() != nullptr)
+	{
+		AAscensionStylizedFXActor::SpawnExpandingRing(
+			GetWorld(),
+			GetActorLocation(),
+			FRotator::ZeroRotator,
+			FLinearColor(1.0f, 0.78f, 0.16f, 1.0f),
+			14.0f,
+			96.0f,
+			4.0f,
+			0.18f);
+		if (CritFlareVFX != nullptr)
+		{
+			UAscensionVFXLibrary::SpawnLumenSafeNiagaraAtLocation(this, CritFlareVFX.Get(), GetActorLocation());
+		}
 	}
 	UpdateVisualFeedback(0.0f);
 
@@ -222,7 +305,7 @@ float ASkyDroneEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageE
 	}
 	else if (HitSFX != nullptr && GetWorld() != nullptr)
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, HitSFX.Get(), GetActorLocation());
+		UGameplayStatics::PlaySoundAtLocation(this, HitSFX.Get(), GetActorLocation(), 0.85f, FMath::RandRange(0.95f, 1.08f));
 	}
 
 	return AppliedDamage;
@@ -258,26 +341,45 @@ void ASkyDroneEnemy::HandleDroneDestroyed(AController* KillerController, AActor*
 	SetActorHiddenInGame(true);
 	SetActorTickEnabled(false);
 
+	if (LeftThrusterVFXComp != nullptr)
+	{
+		LeftThrusterVFXComp->Deactivate();
+	}
+	if (RightThrusterVFXComp != nullptr)
+	{
+		RightThrusterVFXComp->Deactivate();
+	}
+	if (HoverHumAudioComp != nullptr && HoverHumAudioComp->IsPlaying())
+	{
+		HoverHumAudioComp->Stop();
+	}
+
+	if (AAscensionCharacter* PlayerChar = Cast<AAscensionCharacter>(UGameplayStatics::GetPlayerCharacter(this, 0)))
+	{
+		PlayerChar->RecordDroneShattered();
+	}
+
 	UWorld* World = GetWorld();
 	const FVector DeathLocation = GetActorLocation();
 	if (World != nullptr)
 	{
+		AAscensionStylizedFXActor::SpawnExpandingRing(
+			World,
+			DeathLocation,
+			FRotator::ZeroRotator,
+			FLinearColor(1.0f, 0.56f, 0.14f, 1.0f),
+			18.0f,
+			155.0f,
+			7.0f,
+			0.26f);
 		if (DeathVFX != nullptr)
 		{
-			if (UNiagaraComponent* VFXComp = UNiagaraFunctionLibrary::SpawnSystemAtLocation(
-				World, DeathVFX.Get(), DeathLocation, GetActorRotation()))
-			{
-				VFXComp->SetAffectDynamicIndirectLighting(false);
-			}
-		}
-		else
-		{
-			DrawDebugSphere(World, DeathLocation, 68.0f, 12, FColor(255, 165, 35), false, 0.20f, 0, 2.0f);
+			UAscensionVFXLibrary::SpawnLumenSafeNiagaraAtLocation(this, DeathVFX.Get(), DeathLocation, GetActorRotation());
 		}
 
 		if (DeathSFX != nullptr)
 		{
-			UGameplayStatics::PlaySoundAtLocation(this, DeathSFX.Get(), DeathLocation);
+			UGameplayStatics::PlaySoundAtLocation(this, DeathSFX.Get(), DeathLocation, 0.95f, FMath::RandRange(0.93f, 1.07f));
 		}
 
 		// AWeaponBase and AAscensionCharacter::MeleeInputStarted already emit hitmarkers with exact hit-zone data.
@@ -351,6 +453,37 @@ void ASkyDroneEnemy::ResetDrone()
 	SetActorEnableCollision(true);
 	SetActorHiddenInGame(false);
 	SetActorTickEnabled(true);
+
+	if (LeftThrusterVFXComp != nullptr)
+	{
+		LeftThrusterVFXComp->Activate(true);
+	}
+	if (RightThrusterVFXComp != nullptr)
+	{
+		RightThrusterVFXComp->Activate(true);
+	}
+	if (HoverHumAudioComp != nullptr && !HoverHumAudioComp->IsPlaying())
+	{
+		HoverHumAudioComp->Play();
+	}
+
+	if (bHasCompletedInitialSpawn && GetWorld() != nullptr)
+	{
+		AAscensionStylizedFXActor::SpawnExpandingRing(
+			GetWorld(),
+			GetActorLocation(),
+			FRotator::ZeroRotator,
+			FLinearColor(0.18f, 0.94f, 1.0f, 1.0f),
+			12.0f,
+			115.0f,
+			5.0f,
+			0.26f);
+		if (SpawnPulseVFX != nullptr)
+		{
+			UAscensionVFXLibrary::SpawnLumenSafeNiagaraAtLocation(this, SpawnPulseVFX.Get(), GetActorLocation());
+		}
+	}
+
 	UpdateVisualFeedback(0.0f);
 }
 
@@ -382,7 +515,8 @@ void ASkyDroneEnemy::UpdateVisualFeedback(float DeltaTime)
 	const float FlashAlpha = HitFlashDuration > KINDA_SMALL_NUMBER
 		? FMath::Clamp(HitFlashRemaining / HitFlashDuration, 0.0f, 1.0f)
 		: 0.0f;
-	const float Glow = BaseGlowIntensity + FlashAlpha * 4.0f;
+	const float BreathPulse = 1.0f + 0.24f * FMath::Sin(MovementElapsed * 4.2f + HoverPhaseOffset);
+	const float Glow = BaseGlowIntensity * BreathPulse + FlashAlpha * 6.0f;
 
 	if (CoreMID != nullptr)
 	{

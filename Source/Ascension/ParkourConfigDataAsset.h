@@ -260,6 +260,62 @@ struct FParkourTuning
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera", meta=(ClampMin="-15.0", ClampMax="15.0"))
     float SlideCameraRoll = 3.0f;
+
+    /** Downward Z camera dip cm per (cm/s) of downward landing impact speed above MinLandingDipSpeedZ. */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera|Landing", meta=(ClampMin="0.0"))
+    float LandingDipScale = 0.014f;
+
+    /** Minimum downward impact speed (cm/s) required before landing camera dip triggers. */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera|Landing", meta=(ClampMin="0.0"))
+    float MinLandingDipSpeedZ = 220.0f;
+
+    /** Maximum downward camera Z compression (cm) on heavy falls. */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera|Landing", meta=(ClampMin="0.0", Units="cm"))
+    float MaxLandingDipZ = 22.0f;
+
+    /** Maximum forward pitch nod (degrees) on heavy landing impacts. */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera|Landing", meta=(ClampMin="0.0", Units="deg"))
+    float MaxLandingPitchDeg = 5.2f;
+
+    /** Damped spring recovery speed for landing camera compression and pitch nod. */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera|Landing", meta=(ClampMin="1.0"))
+    float LandingSpringSpeed = 14.0f;
+
+    /** Subtle lateral camera roll tilt (degrees) when strafing left/right. */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera|Feel", meta=(ClampMin="0.0", ClampMax="8.0", Units="deg"))
+    float StrafeCameraRollDeg = 1.6f;
+
+    /** Vertical ground walk/sprint headbob amplitude (cm). Disabled while sliding/wall-running/airborne. */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera|Feel", meta=(ClampMin="0.0", Units="cm"))
+    float HeadbobAmplitude = 1.35f;
+
+    /** Base ground headbob step frequency. */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera|Feel", meta=(ClampMin="1.0"))
+    float HeadbobFrequency = 10.5f;
+
+    /** Transient FOV impulse on ground/wall jump. */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera|Feel")
+    float JumpFOVKick = 2.4f;
+
+    /** Transient FOV impulse on mid-air double jump. */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera|Feel")
+    float AirJumpFOVKick = 3.8f;
+
+    /** Transient FOV impulse on slide entry burst. */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera|Feel")
+    float SlideFOVKick = 3.8f;
+
+    /** Transient FOV impulse when grapple hook latches and pulls. */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera|Feel")
+    float GrappleLatchFOVKick = 4.6f;
+
+    /** Secondary Z-velocity lag factor applied to WeaponHoldPoint so held weapons feel physically weighted. */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera|Feel", meta=(ClampMin="0.0"))
+    float WeaponVelocityLagScale = 0.0045f;
+
+    /** Maximum vertical weapon lag offset (cm). */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera|Feel", meta=(ClampMin="0.0", Units="cm"))
+    float MaxWeaponVelocityLagZ = 5.0f;
 };
 
 UCLASS(BlueprintType)

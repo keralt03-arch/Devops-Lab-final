@@ -8,8 +8,10 @@
 #include "SkyDroneEnemy.generated.h"
 
 class AController;
+class UAudioComponent;
 class UCombatTargetComponent;
 class UMaterialInstanceDynamic;
+class UNiagaraComponent;
 class UNiagaraSystem;
 class USceneComponent;
 class USoundBase;
@@ -107,11 +109,23 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SkyDrone|VFX")
 	TObjectPtr<UNiagaraSystem> DeathVFX = nullptr;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SkyDrone|VFX")
+	TObjectPtr<UNiagaraSystem> ThrusterPlumeVFX = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SkyDrone|VFX")
+	TObjectPtr<UNiagaraSystem> CritFlareVFX = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SkyDrone|VFX")
+	TObjectPtr<UNiagaraSystem> SpawnPulseVFX = nullptr;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SkyDrone|Audio")
 	TObjectPtr<USoundBase> HitSFX = nullptr;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SkyDrone|Audio")
 	TObjectPtr<USoundBase> DeathSFX = nullptr;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="SkyDrone|Audio")
+	TObjectPtr<USoundBase> HoverHumSFX = nullptr;
 
 protected:
 	void HandleDroneDestroyed(AController* KillerController, AActor* DamageCauser);
@@ -131,6 +145,12 @@ protected:
 	TObjectPtr<UStaticMeshComponent> ChassisMesh;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="SkyDrone|Components")
+	TObjectPtr<UStaticMeshComponent> LeftNacelleMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="SkyDrone|Components")
+	TObjectPtr<UStaticMeshComponent> RightNacelleMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="SkyDrone|Components")
 	TObjectPtr<UStaticMeshComponent> ThrusterRingMesh;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="SkyDrone|Components")
@@ -138,6 +158,15 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="SkyDrone|Components")
 	TObjectPtr<UCombatTargetComponent> CombatTargetComp;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraComponent> LeftThrusterVFXComp = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraComponent> RightThrusterVFXComp = nullptr;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> HoverHumAudioComp = nullptr;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> CoreMID = nullptr;
@@ -150,5 +179,6 @@ private:
 	bool bHasCapturedSpawnAnchor = false;
 	float MovementElapsed = 0.0f;
 	float HitFlashRemaining = 0.0f;
+	bool bHasCompletedInitialSpawn = false;
 	FTimerHandle RespawnTimerHandle;
 };

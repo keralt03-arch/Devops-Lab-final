@@ -87,6 +87,12 @@ public:
 	/** Adds a snappy procedural forward melee punch to the held weapon without cancelling reload. */
 	void TriggerMeleePunch();
 
+	/** Smoothly dips/holsters the held weapon out of frame during a katana slash WITHOUT cancelling active reload. */
+	void TriggerKatanaHolsterDip(float Duration = 0.34f);
+
+	/** Applies a transient physical lag impulse to the weapon hold transform (e.g. landing or upward jump kick). */
+	void AddVelocityLagImpulse(const FVector& OffsetImpulse, float PitchImpulseDeg = 0.0f);
+
 	/** Cancels active firing/reload timers cleanly when the player dies. */
 	void CancelActiveActionsForDeath();
 
@@ -107,6 +113,15 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="WeaponSwap")
 	bool IsReloading() const { return bIsReloading; }
+
+	UFUNCTION(BlueprintPure, Category="WeaponSwap")
+	float GetReloadProgress() const;
+
+	UFUNCTION(BlueprintPure, Category="WeaponSwap")
+	bool IsKatanaSlashHolstering() const { return KatanaHolsterRemaining > 0.0f; }
+
+	UFUNCTION(BlueprintPure, Category="WeaponSwap")
+	float GetRecentRecoilBloomAlpha() const { return FMath::Clamp(CurrentKickPitch / 8.0f, 0.0f, 1.0f); }
 
 	UFUNCTION(BlueprintCallable, Category="WeaponSwap|Debug")
 	void SetDebugEnabled(bool bEnabled) { bDebugEnabled = bEnabled; }
@@ -161,6 +176,13 @@ private:
 
 	FVector CurrentMeleeOffset = FVector::ZeroVector;
 	FRotator CurrentMeleeRotation = FRotator::ZeroRotator;
+
+	float KatanaHolsterRemaining = 0.0f;
+	float KatanaHolsterDuration = 0.34f;
+	FVector CurrentVelocityLagOffset = FVector::ZeroVector;
+	float CurrentVelocityLagPitch = 0.0f;
+	FVector ExternalLagOffset = FVector::ZeroVector;
+	float ExternalLagPitch = 0.0f;
 
 	FVector2D PendingLookInput = FVector2D::ZeroVector;
 	FVector2D SmoothedSway = FVector2D::ZeroVector;

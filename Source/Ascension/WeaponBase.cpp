@@ -1,7 +1,9 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "WeaponBase.h"
+#include "AscensionCharacter.h"
 #include "AscensionHUD.h"
+#include "AscensionVFXHelper.h"
 #include "CombatTargetComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -78,6 +80,7 @@ void AWeaponBase::BeginPlay()
 void AWeaponBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	ClearFireTimers();
+	StopThrownTrail();
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(ThrowIgnoreTimerHandle);
@@ -228,6 +231,7 @@ FTransform AWeaponBase::GetMuzzleWorldTransform() const
 void AWeaponBase::PrepareForPickup()
 {
 	ClearFireTimers();
+	StopThrownTrail();
 	bTriggerHeld = false;
 	bWaitingForTriggerRelease = false;
 	bCanDealThrowDamage = false;
@@ -323,6 +327,24 @@ void AWeaponBase::LaunchAsThrown(AActor* Thrower, const FVector& LinearVelocity,
 		CollisionBox->SetSimulatePhysics(true);
 		CollisionBox->SetPhysicsLinearVelocity(LinearVelocity);
 		CollisionBox->AddAngularImpulseInDegrees(AngularVelocityDeg, NAME_None, true);
+
+		StopThrownTrail();
+		if (WeaponConfig != nullptr && WeaponConfig->ThrownTrailVFX != nullptr)
+		{
+			ActiveThrownTrailComp = UAscensionVFXLibrary::SpawnLumenSafeNiagaraAttached(
+				WeaponConfig->ThrownTrailVFX.Get(),
+				CollisionBox.Get());
+		}
+	}
+}
+
+void AWeaponBase::StopThrownTrail()
+{
+	if (ActiveThrownTrailComp != nullptr)
+	{
+		ActiveThrownTrailComp->Deactivate();
+		ActiveThrownTrailComp->DestroyComponent();
+		ActiveThrownTrailComp = nullptr;
 	}
 }
 
@@ -661,41 +683,56 @@ bool AWeaponBase::TryExecuteSingleShot()
 
 			if (Config->ImpactVFX != nullptr)
 			{
-				if (UNiagaraComponent* ImpactComp = UNiagaraFunctionLibrary::SpawnSystemAtLocation(
-					World, Config->ImpactVFX.Get(), Hit.ImpactPoint, Hit.ImpactNormal.Rotation()))
-				{
-					ImpactComp->SetAffectDynamicIndirectLighting(false);
-				}
+				UAscensionVFXLibrary::SpawnLumenSafeNiagaraAtLocation(
+					this, Config->ImpactVFX.Get(), Hit.ImpactPoint, Hit.ImpactNormal.Rotation());
 			}
 		}
+
+		const bool bHeavyBoostShot = Config->SelfKnockbackImpulse >= 500.0f;
+		const FLinearColor TracerColor = bHeavyBoostShot
+			? FLinearColor(1.0f, 0.56f, 0.14f, 1.0f)
+			: FLinearColor(0.32f, 0.92f, 1.0f, 1.0f);
+		AAscensionStylizedFXActor::SpawnTracerStreak(
+			World,
+			MuzzleLocation,
+			ImpactPoint,
+			TracerColor,
+			bHeavyBoostShot ? 2.8f : 1.9f,
+			bHeavyBoostShot ? 0.085f : 0.065f);
 
 		if (Config->TracerVFX != nullptr)
 		{
 			const FVector TracerDir = (ImpactPoint - MuzzleLocation).GetSafeNormal();
-			if (UNiagaraComponent* TracerComp = UNiagaraFunctionLibrary::SpawnSystemAtLocation(
-				World, Config->TracerVFX.Get(), MuzzleLocation, TracerDir.Rotation()))
+			if (UNiagaraComponent* TracerComp = UAscensionVFXLibrary::SpawnLumenSafeNiagaraAtLocation(
+				this, Config->TracerVFX.Get(), MuzzleLocation, TracerDir.Rotation()))
 			{
-				TracerComp->SetAffectDynamicIndirectLighting(false);
 				TracerComp->SetVectorParameter(TEXT("BeamEnd"), ImpactPoint);
 			}
 		}
-		else
+
+		if (IsWeaponDebugEnabled())
 		{
-			const bool bDebugWeapon = IsWeaponDebugEnabled();
 			DrawDebugLine(
 				World,
 				MuzzleLocation,
 				ImpactPoint,
 				FColor(255, 195, 95),
 				false,
-				bDebugWeapon ? 0.45f : 0.06f,
+				0.45f,
 				0,
-				bDebugWeapon ? 1.5f : 0.9f);
+				1.5f);
 		}
 	}
 
 	if (bAnyCombatHit)
 	{
+		if (BestHitResult == ECombatHitResult::WeakPointCrit)
+		{
+			if (AAscensionCharacter* AscensionWielder = Cast<AAscensionCharacter>(Wielder))
+			{
+				AscensionWielder->RecordWeakPointCrit();
+			}
+		}
 		if (const APlayerController* PC = Cast<APlayerController>(WielderController))
 		{
 			if (AAscensionHUD* HUD = Cast<AAscensionHUD>(PC->GetHUD()))
@@ -707,14 +744,41 @@ bool AWeaponBase::TryExecuteSingleShot()
 
 	if (Config->MuzzleFlashVFX != nullptr)
 	{
-		if (UNiagaraComponent* MuzzleVFXComp = UNiagaraFunctionLibrary::SpawnSystemAtLocation(
-			World, Config->MuzzleFlashVFX.Get(), MuzzleLocation, MuzzleTransform.Rotator()))
-		{
-			MuzzleVFXComp->SetAffectDynamicIndirectLighting(false);
-		}
+		UAscensionVFXLibrary::SpawnLumenSafeNiagaraAtLocation(
+			this, Config->MuzzleFlashVFX.Get(), MuzzleLocation, ViewRotation);
 	}
 
-	PlaySoundSafe(Config->FireSFX.Get(), MuzzleLocation);
+	const FVector EjectLocation = MuzzleLocation
+		- ViewRotation.Vector() * 24.0f
+		+ FRotationMatrix(ViewRotation).GetUnitAxis(EAxis::Y) * 7.0f;
+	AAscensionStylizedFXActor::SpawnEjectedShell(World, EjectLocation, ViewRotation);
+	if (Config->ShellEjectVFX != nullptr)
+	{
+		UAscensionVFXLibrary::SpawnLumenSafeNiagaraAtLocation(
+			this, Config->ShellEjectVFX.Get(), EjectLocation, ViewRotation);
+	}
+
+	if (Config->SelfKnockbackImpulse >= 500.0f)
+	{
+		const FRotator RingPlaneRot = (ViewRotation.Vector().Rotation() + FRotator(90.0f, 0.0f, 0.0f));
+		AAscensionStylizedFXActor::SpawnExpandingRing(
+			World,
+			MuzzleLocation + ViewRotation.Vector() * 34.0f,
+			RingPlaneRot,
+			FLinearColor(1.0f, 0.52f, 0.12f, 1.0f),
+			16.0f,
+			128.0f,
+			4.5f,
+			0.22f);
+		if (Config->BoostBlastVFX != nullptr)
+		{
+			UAscensionVFXLibrary::SpawnLumenSafeNiagaraAtLocation(
+				this, Config->BoostBlastVFX.Get(), MuzzleLocation, ViewRotation);
+		}
+		PlaySoundSafe(Config->BoostWhooshSFX.Get(), MuzzleLocation, 0.92f, FMath::RandRange(0.95f, 1.05f));
+	}
+
+	PlaySoundSafe(Config->FireSFX.Get(), MuzzleLocation, 1.0f, FMath::RandRange(0.96f, 1.04f));
 	OwningSwapComp->NotifyWeaponFired(Config, AimForward);
 	OwningSwapComp->BroadcastAmmoState();
 	return true;
@@ -757,11 +821,11 @@ bool AWeaponBase::IsWeaponDebugEnabled() const
 	return OwningSwapComp.IsValid() && OwningSwapComp->IsDebugEnabled();
 }
 
-void AWeaponBase::PlaySoundSafe(USoundBase* Sound, const FVector& Location) const
+void AWeaponBase::PlaySoundSafe(USoundBase* Sound, const FVector& Location, float VolumeMult, float PitchMult) const
 {
 	if (Sound != nullptr && GetWorld() != nullptr)
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, Sound, Location);
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, Location, VolumeMult, PitchMult);
 	}
 }
 
@@ -772,7 +836,7 @@ void AWeaponBase::HandleCollisionHit(
 	FVector NormalImpulse,
 	const FHitResult& Hit)
 {
-	if (!bCanDealThrowDamage || OtherActor == nullptr || OtherActor == this || CollisionBox == nullptr)
+	if (OtherActor == nullptr || OtherActor == this || CollisionBox == nullptr)
 	{
 		return;
 	}
@@ -783,12 +847,31 @@ void AWeaponBase::HandleCollisionHit(
 	}
 
 	const UWeaponConfigDataAsset* Config = WeaponConfig.Get();
+	const FVector CurrentVelocity = CollisionBox->GetComponentVelocity();
+	const float ImpactSpeed = CurrentVelocity.Size();
+
+	if (bCanDealThrowDamage)
+	{
+		StopThrownTrail();
+		if (Config != nullptr && ImpactSpeed >= 160.0f)
+		{
+			PlaySoundSafe(Config->ThrowImpactSFX.Get(), Hit.ImpactPoint, FMath::Clamp(ImpactSpeed / 950.0f, 0.35f, 1.0f), FMath::RandRange(0.92f, 1.08f));
+			if (Config->ImpactVFX != nullptr)
+			{
+				UAscensionVFXLibrary::SpawnLumenSafeNiagaraAtLocation(this, Config->ImpactVFX.Get(), Hit.ImpactPoint, Hit.ImpactNormal.Rotation());
+			}
+		}
+	}
+
+	if (!bCanDealThrowDamage)
+	{
+		return;
+	}
+
 	const float MinImpactSpeed = Config != nullptr ? Config->MinThrowImpactSpeed : 450.0f;
 	const float ThrowDamage = Config != nullptr ? Config->ThrowImpactDamage : 25.0f;
 	const float ThrowImpulse = Config != nullptr ? Config->ThrowImpactPhysicsImpulse : 15000.0f;
 
-	const FVector CurrentVelocity = CollisionBox->GetComponentVelocity();
-	const float ImpactSpeed = CurrentVelocity.Size();
 	if (ImpactSpeed < MinImpactSpeed)
 	{
 		bCanDealThrowDamage = false;

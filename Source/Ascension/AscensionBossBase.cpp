@@ -4,6 +4,7 @@
 #include "AscensionCharacter.h"
 #include "AscensionCloudSubsystem.h"
 #include "AscensionHUD.h"
+#include "AscensionVFXHelper.h"
 #include "CombatTargetComponent.h"
 #include "SkyDroneEnemy.h"
 #include "ParkourMovementComponent.h"
@@ -83,19 +84,81 @@ AAscensionBossBase::AAscensionBossBase()
 	RotatingBodyPivot = CreateDefaultSubobject<USceneComponent>(TEXT("RotatingBodyPivot"));
 	RotatingBodyPivot->SetupAttachment(SceneRoot);
 
+	auto InitArmorPart = [](UStaticMeshComponent* Comp, USceneComponent* Parent, const FVector& RelLoc, const FRotator& RelRot, const FVector& RelScale)
+	{
+		Comp->SetupAttachment(Parent);
+		Comp->SetRelativeLocationAndRotation(RelLoc, RelRot);
+		Comp->SetRelativeScale3D(RelScale);
+		Comp->SetCollisionObjectType(ECC_WorldDynamic);
+		Comp->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		Comp->SetCollisionResponseToAllChannels(ECR_Block);
+		Comp->ComponentTags.AddUnique(FName(TEXT("ArmorPlate")));
+	};
+
+	PelvisThrusterMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PelvisThrusterMesh"));
+	InitArmorPart(PelvisThrusterMesh, RotatingBodyPivot, FVector(0.0f, 0.0f, 82.0f), FRotator::ZeroRotator, FVector(1.55f, 1.55f, 0.78f));
+
 	TorsoArmorMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("TorsoArmorMesh"));
-	TorsoArmorMesh->SetupAttachment(RotatingBodyPivot);
-	TorsoArmorMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 195.0f));
-	TorsoArmorMesh->SetRelativeScale3D(FVector(2.15f, 2.05f, 2.20f));
-	TorsoArmorMesh->SetCollisionObjectType(ECC_WorldDynamic);
-	TorsoArmorMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-	TorsoArmorMesh->SetCollisionResponseToAllChannels(ECR_Block);
-	TorsoArmorMesh->ComponentTags.AddUnique(FName(TEXT("ArmorPlate")));
+	InitArmorPart(TorsoArmorMesh, RotatingBodyPivot, FVector(0.0f, 0.0f, 198.0f), FRotator::ZeroRotator, FVector(1.85f, 1.95f, 1.90f));
+
+	HeadVisorPivot = CreateDefaultSubobject<USceneComponent>(TEXT("HeadVisorPivot"));
+	HeadVisorPivot->SetupAttachment(RotatingBodyPivot);
+	HeadVisorPivot->SetRelativeLocation(FVector(18.0f, 0.0f, 308.0f));
+
+	HeadVisorMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HeadVisorMesh"));
+	InitArmorPart(HeadVisorMesh, HeadVisorPivot, FVector::ZeroVector, FRotator::ZeroRotator, FVector(0.95f, 1.05f, 0.72f));
+
+	VisorOpticMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("VisorOpticMesh"));
+	VisorOpticMesh->SetupAttachment(HeadVisorPivot);
+	VisorOpticMesh->SetRelativeLocation(FVector(46.0f, 0.0f, 4.0f));
+	VisorOpticMesh->SetRelativeScale3D(FVector(0.18f, 0.82f, 0.14f));
+	VisorOpticMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	VisorOpticMesh->SetCastShadow(false);
+	VisorOpticMesh->SetAffectDynamicIndirectLighting(false);
+	VisorOpticMesh->SetAffectDistanceFieldLighting(false);
+
+	LeftShoulderPivot = CreateDefaultSubobject<USceneComponent>(TEXT("LeftShoulderPivot"));
+	LeftShoulderPivot->SetupAttachment(RotatingBodyPivot);
+	LeftShoulderPivot->SetRelativeLocation(FVector(6.0f, -144.0f, 252.0f));
+
+	LeftPauldronMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LeftPauldronMesh"));
+	InitArmorPart(LeftPauldronMesh, LeftShoulderPivot, FVector(0.0f, -18.0f, 18.0f), FRotator(0.0f, 0.0f, -12.0f), FVector(1.15f, 0.95f, 0.85f));
+
+	LeftTurbineCageMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LeftTurbineCageMesh"));
+	LeftTurbineCageMesh->SetupAttachment(LeftShoulderPivot);
+	LeftTurbineCageMesh->SetRelativeLocation(FVector(18.0f, -14.0f, -28.0f));
+	LeftTurbineCageMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	LeftForearmPivot = CreateDefaultSubobject<USceneComponent>(TEXT("LeftForearmPivot"));
+	LeftForearmPivot->SetupAttachment(LeftShoulderPivot);
+	LeftForearmPivot->SetRelativeLocation(FVector(16.0f, -42.0f, -48.0f));
+
+	LeftForearmCannonMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LeftForearmCannonMesh"));
+	InitArmorPart(LeftForearmCannonMesh, LeftForearmPivot, FVector(38.0f, -8.0f, -34.0f), FRotator::ZeroRotator, FVector(1.45f, 0.62f, 0.72f));
+
+	RightShoulderPivot = CreateDefaultSubobject<USceneComponent>(TEXT("RightShoulderPivot"));
+	RightShoulderPivot->SetupAttachment(RotatingBodyPivot);
+	RightShoulderPivot->SetRelativeLocation(FVector(6.0f, 144.0f, 252.0f));
+
+	RightPauldronMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RightPauldronMesh"));
+	InitArmorPart(RightPauldronMesh, RightShoulderPivot, FVector(0.0f, 18.0f, 18.0f), FRotator(0.0f, 0.0f, 12.0f), FVector(1.15f, 0.95f, 0.85f));
+
+	RightTurbineCageMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RightTurbineCageMesh"));
+	RightTurbineCageMesh->SetupAttachment(RightShoulderPivot);
+	RightTurbineCageMesh->SetRelativeLocation(FVector(18.0f, 14.0f, -28.0f));
+	RightTurbineCageMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	RightForearmPivot = CreateDefaultSubobject<USceneComponent>(TEXT("RightForearmPivot"));
+	RightForearmPivot->SetupAttachment(RightShoulderPivot);
+	RightForearmPivot->SetRelativeLocation(FVector(16.0f, 42.0f, -48.0f));
+
+	RightForearmCannonMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RightForearmCannonMesh"));
+	InitArmorPart(RightForearmCannonMesh, RightForearmPivot, FVector(38.0f, 8.0f, -34.0f), FRotator::ZeroRotator, FVector(1.45f, 0.62f, 0.72f));
 
 	LeftFlankWeakPointMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("LeftFlankWeakPointMesh"));
 	LeftFlankWeakPointMesh->SetupAttachment(RotatingBodyPivot);
-	LeftFlankWeakPointMesh->SetRelativeLocation(FVector(24.0f, -142.0f, 215.0f));
-	LeftFlankWeakPointMesh->SetRelativeScale3D(FVector(0.88f, 0.88f, 0.88f));
+	LeftFlankWeakPointMesh->SetRelativeLocation(FVector(24.0f, -158.0f, 224.0f));
+	LeftFlankWeakPointMesh->SetRelativeScale3D(FVector(0.92f, 0.92f, 0.92f));
 	LeftFlankWeakPointMesh->SetCollisionObjectType(ECC_WorldDynamic);
 	LeftFlankWeakPointMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	LeftFlankWeakPointMesh->SetCollisionResponseToAllChannels(ECR_Block);
@@ -107,8 +170,8 @@ AAscensionBossBase::AAscensionBossBase()
 
 	RightFlankWeakPointMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RightFlankWeakPointMesh"));
 	RightFlankWeakPointMesh->SetupAttachment(RotatingBodyPivot);
-	RightFlankWeakPointMesh->SetRelativeLocation(FVector(24.0f, 142.0f, 215.0f));
-	RightFlankWeakPointMesh->SetRelativeScale3D(FVector(0.88f, 0.88f, 0.88f));
+	RightFlankWeakPointMesh->SetRelativeLocation(FVector(24.0f, 158.0f, 224.0f));
+	RightFlankWeakPointMesh->SetRelativeScale3D(FVector(0.92f, 0.92f, 0.92f));
 	RightFlankWeakPointMesh->SetCollisionObjectType(ECC_WorldDynamic);
 	RightFlankWeakPointMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	RightFlankWeakPointMesh->SetCollisionResponseToAllChannels(ECR_Block);
@@ -120,12 +183,27 @@ AAscensionBossBase::AAscensionBossBase()
 
 	TopCoreShieldMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("TopCoreShieldMesh"));
 	TopCoreShieldMesh->SetupAttachment(RotatingBodyPivot);
-	TopCoreShieldMesh->SetRelativeLocation(TopShieldClosedRelLocation);
-	TopCoreShieldMesh->SetRelativeScale3D(FVector(1.55f, 1.55f, 0.72f));
-	TopCoreShieldMesh->SetCollisionObjectType(ECC_WorldDynamic);
-	TopCoreShieldMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-	TopCoreShieldMesh->SetCollisionResponseToAllChannels(ECR_Block);
+	TopCoreShieldMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 322.0f));
+	TopCoreShieldMesh->SetRelativeScale3D(FVector(1.38f, 1.38f, 0.22f));
+	TopCoreShieldMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	TopCoreShieldMesh->ComponentTags.AddUnique(FName(TEXT("ArmorPlate")));
+
+	auto CreateTopPetal = [&](int32 Index, TObjectPtr<USceneComponent>& OutPivot, TObjectPtr<UStaticMeshComponent>& OutMesh)
+	{
+		const float YawDeg = static_cast<float>(Index) * 90.0f;
+		const FVector Dir = FRotator(0.0f, YawDeg, 0.0f).Vector();
+		OutPivot = CreateDefaultSubobject<USceneComponent>(*FString::Printf(TEXT("TopPetalPivot_%d"), Index));
+		OutPivot->SetupAttachment(RotatingBodyPivot);
+		OutPivot->SetRelativeLocationAndRotation(Dir * 62.0f + FVector(0.0f, 0.0f, 334.0f), FRotator(0.0f, YawDeg, 0.0f));
+
+		OutMesh = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("TopPetalMesh_%d"), Index));
+		InitArmorPart(OutMesh, OutPivot, FVector(-32.0f, 0.0f, 10.0f), FRotator(16.0f, 0.0f, 0.0f), FVector(0.72f, 0.68f, 0.24f));
+	};
+
+	CreateTopPetal(0, TopPetalPivot_0, TopPetalMesh_0);
+	CreateTopPetal(1, TopPetalPivot_1, TopPetalMesh_1);
+	CreateTopPetal(2, TopPetalPivot_2, TopPetalMesh_2);
+	CreateTopPetal(3, TopPetalPivot_3, TopPetalMesh_3);
 
 	TopCoreMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("TopCoreMesh"));
 	TopCoreMesh->SetupAttachment(RotatingBodyPivot);
@@ -169,6 +247,16 @@ AAscensionBossBase::AAscensionBossBase()
 	if (CubeMeshFinder.Succeeded())
 	{
 		TorsoArmorMesh->SetStaticMesh(CubeMeshFinder.Object);
+		HeadVisorMesh->SetStaticMesh(CubeMeshFinder.Object);
+		VisorOpticMesh->SetStaticMesh(CubeMeshFinder.Object);
+		LeftPauldronMesh->SetStaticMesh(CubeMeshFinder.Object);
+		RightPauldronMesh->SetStaticMesh(CubeMeshFinder.Object);
+		LeftForearmCannonMesh->SetStaticMesh(CubeMeshFinder.Object);
+		RightForearmCannonMesh->SetStaticMesh(CubeMeshFinder.Object);
+		TopPetalMesh_0->SetStaticMesh(CubeMeshFinder.Object);
+		TopPetalMesh_1->SetStaticMesh(CubeMeshFinder.Object);
+		TopPetalMesh_2->SetStaticMesh(CubeMeshFinder.Object);
+		TopPetalMesh_3->SetStaticMesh(CubeMeshFinder.Object);
 		ShockwaveRingMesh->SetStaticMesh(CubeMeshFinder.Object);
 		BeamMesh->SetStaticMesh(CubeMeshFinder.Object);
 	}
@@ -177,6 +265,7 @@ AAscensionBossBase::AAscensionBossBase()
 	if (CylinderMeshFinder.Succeeded())
 	{
 		BasePedestalMesh->SetStaticMesh(CylinderMeshFinder.Object);
+		PelvisThrusterMesh->SetStaticMesh(CylinderMeshFinder.Object);
 		TopCoreShieldMesh->SetStaticMesh(CylinderMeshFinder.Object);
 	}
 
@@ -257,17 +346,29 @@ void AAscensionBossBase::BeginPlay()
 
 	if (ArmorPlateMaterial != nullptr)
 	{
-		if (BasePedestalMesh != nullptr)
+		UStaticMeshComponent* ArmorMeshes[] = {
+			BasePedestalMesh.Get(),
+			PelvisThrusterMesh.Get(),
+			TorsoArmorMesh.Get(),
+			HeadVisorMesh.Get(),
+			LeftPauldronMesh.Get(),
+			RightPauldronMesh.Get(),
+			LeftTurbineCageMesh.Get(),
+			RightTurbineCageMesh.Get(),
+			LeftForearmCannonMesh.Get(),
+			RightForearmCannonMesh.Get(),
+			TopCoreShieldMesh.Get(),
+			TopPetalMesh_0.Get(),
+			TopPetalMesh_1.Get(),
+			TopPetalMesh_2.Get(),
+			TopPetalMesh_3.Get()
+		};
+		for (UStaticMeshComponent* ArmorComp : ArmorMeshes)
 		{
-			BasePedestalMesh->SetMaterial(0, ArmorPlateMaterial.Get());
-		}
-		if (TorsoArmorMesh != nullptr)
-		{
-			TorsoArmorMesh->SetMaterial(0, ArmorPlateMaterial.Get());
-		}
-		if (TopCoreShieldMesh != nullptr)
-		{
-			TopCoreShieldMesh->SetMaterial(0, ArmorPlateMaterial.Get());
+			if (ArmorComp != nullptr && ArmorComp->GetMaterial(0) == nullptr)
+			{
+				ArmorComp->SetMaterial(0, ArmorPlateMaterial.Get());
+			}
 		}
 	}
 
@@ -284,6 +385,7 @@ void AAscensionBossBase::BeginPlay()
 	SetupNonIndirectEmissiveComp(LeftFlankWeakPointMesh.Get());
 	SetupNonIndirectEmissiveComp(RightFlankWeakPointMesh.Get());
 	SetupNonIndirectEmissiveComp(TopCoreMesh.Get());
+	SetupNonIndirectEmissiveComp(VisorOpticMesh.Get());
 	SetupNonIndirectEmissiveComp(ShockwaveRingMesh.Get());
 	SetupNonIndirectEmissiveComp(BeamMesh.Get());
 
@@ -301,6 +403,22 @@ void AAscensionBossBase::BeginPlay()
 		{
 			TopCoreMID = TopCoreMesh->CreateDynamicMaterialInstance(0, WeakPointBaseMaterial.Get());
 		}
+		if (VisorOpticMesh != nullptr)
+		{
+			VisorOpticMID = VisorOpticMesh->CreateDynamicMaterialInstance(0, WeakPointBaseMaterial.Get());
+		}
+	}
+
+	if (ThrusterPlumeVFX != nullptr && PelvisThrusterMesh != nullptr && ThrusterPlumeComp == nullptr)
+	{
+		ThrusterPlumeComp = UAscensionVFXLibrary::SpawnLumenSafeNiagaraAttached(
+			ThrusterPlumeVFX.Get(),
+			PelvisThrusterMesh.Get(),
+			NAME_None,
+			FVector(0.0f, 0.0f, -32.0f),
+			FRotator(-90.0f, 0.0f, 0.0f),
+			FVector(1.35f),
+			false);
 	}
 
 	if (HazardEffectBaseMaterial != nullptr)
@@ -501,6 +619,23 @@ void AAscensionBossBase::ResetBoss()
 	CurrentHealth = MaxHealth;
 	StateElapsed = 0.0f;
 	HitFlashRemaining = 0.0f;
+	AnimClock = 0.0f;
+	PetalOpenAlpha = 0.0f;
+	HitFlinchPitch = 0.0f;
+	HitFlinchYaw = 0.0f;
+	HitShudderRemaining = 0.0f;
+	DefeatElapsed = 0.0f;
+	DefeatExplosionStage = 0;
+	SmoothedLeftShoulderRot = FRotator::ZeroRotator;
+	SmoothedRightShoulderRot = FRotator::ZeroRotator;
+	SmoothedLeftForearmRot = FRotator::ZeroRotator;
+	SmoothedRightForearmRot = FRotator::ZeroRotator;
+	SmoothedTorsoPoseRot = FRotator::ZeroRotator;
+	SmoothedBodyHoverZ = 0.0f;
+	if (LowHPSmokeComp != nullptr)
+	{
+		LowHPSmokeComp->Deactivate();
+	}
 	bNextAttackIsBeam = false;
 	bShockwaveDealtDamage = false;
 	bBeamDealtDamage = false;
@@ -543,11 +678,82 @@ void AAscensionBossBase::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
+	AnimClock += DeltaTime;
 	UpdateDynamicMaterials(DeltaTime);
+	UpdateArticulatedPose(DeltaTime);
 
-	if (CurrentState == EBossState::Dormant || CurrentState == EBossState::Defeated)
+	if (CurrentState == EBossState::Dormant)
 	{
 		return;
+	}
+
+	if (CurrentState == EBossState::Defeated)
+	{
+		DefeatElapsed += DeltaTime;
+		if (DefeatElapsed <= 1.45f && GetWorld() != nullptr)
+		{
+			const float StageThresholds[3] = { 0.30f, 0.72f, 1.15f };
+			while (DefeatExplosionStage < 3 && DefeatElapsed >= StageThresholds[DefeatExplosionStage])
+			{
+				const FVector BurstOffset(
+					FMath::RandRange(-110.0f, 110.0f),
+					(DefeatExplosionStage == 0 ? -135.0f : (DefeatExplosionStage == 1 ? 135.0f : 0.0f)),
+					180.0f + DefeatExplosionStage * 55.0f);
+				const FVector BurstWorld = GetActorLocation() + GetActorRotation().RotateVector(BurstOffset);
+				AAscensionStylizedFXActor::SpawnExpandingRing(
+					GetWorld(),
+					BurstWorld,
+					FRotator::ZeroRotator,
+					FLinearColor(1.0f, 0.45f, 0.12f, 1.0f),
+					20.0f,
+					210.0f,
+					8.0f,
+					0.30f);
+				if (DefeatVFX != nullptr)
+				{
+					UAscensionVFXLibrary::SpawnLumenSafeNiagaraAtLocation(this, DefeatVFX.Get(), BurstWorld, FRotator::ZeroRotator, FVector(0.8f));
+				}
+				if (DefeatSFX != nullptr)
+				{
+					UGameplayStatics::PlaySoundAtLocation(this, DefeatSFX.Get(), BurstWorld, 0.72f, 0.75f + DefeatExplosionStage * 0.15f);
+				}
+				++DefeatExplosionStage;
+			}
+		}
+		return;
+	}
+
+	// Low-HP (<30%) joint electrical spark arcs & smoke
+	const float HealthFrac = MaxHealth > KINDA_SMALL_NUMBER ? (CurrentHealth / MaxHealth) : 1.0f;
+	if (HealthFrac < 0.30f && CurrentState != EBossState::IntroReveal)
+	{
+		if (LowHPSmokeComp == nullptr && DamageSmokeVFX != nullptr && TorsoArmorMesh != nullptr)
+		{
+			LowHPSmokeComp = UAscensionVFXLibrary::SpawnLumenSafeNiagaraAttached(
+				DamageSmokeVFX.Get(),
+				TorsoArmorMesh.Get(),
+				NAME_None,
+				FVector(0.0f, 0.0f, 45.0f),
+				FRotator::ZeroRotator,
+				FVector(1.1f),
+				false);
+		}
+		else if (LowHPSmokeComp != nullptr && !LowHPSmokeComp->IsActive())
+		{
+			LowHPSmokeComp->Activate(true);
+		}
+
+		LowHPSparkAccum += DeltaTime;
+		if (LowHPSparkAccum >= 0.42f)
+		{
+			LowHPSparkAccum = 0.0f;
+			if (ArmorDeflectVFX != nullptr)
+			{
+				const USceneComponent* JointComp = FMath::RandBool() ? LeftShoulderPivot.Get() : RightShoulderPivot.Get();
+				const FVector SparkLoc = JointComp != nullptr ? JointComp->GetComponentLocation() : (GetActorLocation() + FVector(0.0f, 0.0f, 220.0f));
+				UAscensionVFXLibrary::SpawnLumenSafeNiagaraAtLocation(this, ArmorDeflectVFX.Get(), SparkLoc);
+			}
+		}
 	}
 
 	StateElapsed += DeltaTime;
@@ -567,8 +773,17 @@ void AAscensionBossBase::Tick(float DeltaTime)
 
 		if (RotatingBodyPivot != nullptr)
 		{
-			RotatingBodyPivot->SetRelativeLocation(FVector(0.0f, 0.0f, EasedZ));
+			const float RiseRumbleZ = (RiseAlpha < 1.0f) ? (FMath::Sin(StateElapsed * 42.0f) * 4.5f * (1.0f - RiseAlpha)) : 0.0f;
+			RotatingBodyPivot->SetRelativeLocation(FVector(0.0f, 0.0f, EasedZ + RiseRumbleZ));
 			UpdateYawTracking(DeltaTime, 0.65f);
+		}
+
+		if (RiseAlpha < 0.85f && IntroSteamVFX != nullptr && FMath::Fmod(StateElapsed, 0.28f) < DeltaTime)
+		{
+			UAscensionVFXLibrary::SpawnLumenSafeNiagaraAtLocation(
+				this,
+				IntroSteamVFX.Get(),
+				GetActorLocation() + FVector(FMath::RandRange(-110.0f, 110.0f), FMath::RandRange(-110.0f, 110.0f), 42.0f));
 		}
 
 		if (RiseAlpha < 1.0f && PlayerChar != nullptr)
@@ -656,6 +871,22 @@ void AAscensionBossBase::Tick(float DeltaTime)
 			2.2f,
 			FLinearColor(1.0f, 0.30f, 0.06f, 1.0f));
 
+		if (ShockwaveWakeVFX != nullptr)
+		{
+			ShockwaveWakeVFXAccum += DeltaTime;
+			if (ShockwaveWakeVFXAccum >= 0.085f)
+			{
+				ShockwaveWakeVFXAccum = 0.0f;
+				const FVector BossCenter = GetActorLocation();
+				for (int32 Spoke = 0; Spoke < 4; ++Spoke)
+				{
+					const float AngleRad = FMath::DegreesToRadians(Spoke * 90.0f + ShockwaveCurrentRadius * 0.08f);
+					const FVector WakeLoc = BossCenter + FVector(FMath::Cos(AngleRad), FMath::Sin(AngleRad), 0.0f) * ShockwaveCurrentRadius + FVector(0.0f, 0.0f, 12.0f);
+					UAscensionVFXLibrary::SpawnLumenSafeNiagaraAtLocation(this, ShockwaveWakeVFX.Get(), WakeLoc);
+				}
+			}
+		}
+
 		if (!bShockwaveDealtDamage && PlayerChar != nullptr && !PlayerChar->IsDead())
 		{
 			const FVector BossLoc = GetActorLocation();
@@ -738,6 +969,18 @@ void AAscensionBossBase::Tick(float DeltaTime)
 
 		FVector BeamEnd = BeamOrigin;
 		UpdateBeamVisual(BeamOrigin, CurrentBeamYaw, 0.30f, 2.3f, FLinearColor(1.0f, 0.16f, 0.10f, 1.0f), BeamEnd);
+
+		// Continuous scorch spark & smoke spray wherever the sweeping beam impacts cover pillars or perimeter walls
+		if (BeamScorchVFX != nullptr && FVector::DistSquared(BeamOrigin, BeamEnd) < FMath::Square(BeamMaxRange - 15.0f))
+		{
+			BeamScorchVFXAccum += DeltaTime;
+			if (BeamScorchVFXAccum >= 0.055f)
+			{
+				BeamScorchVFXAccum = 0.0f;
+				const FRotator BackToBoss = (BeamOrigin - BeamEnd).Rotation();
+				UAscensionVFXLibrary::SpawnLumenSafeNiagaraAtLocation(this, BeamScorchVFX.Get(), BeamEnd, BackToBoss, FVector(0.95f));
+			}
+		}
 
 		if (!bBeamDealtDamage && PlayerChar != nullptr && !PlayerChar->IsDead())
 		{
@@ -838,6 +1081,10 @@ void AAscensionBossBase::EnterState(EBossState NewState)
 	case EBossState::TelegraphShockwave:
 		bShockwaveDealtDamage = false;
 		ShockwaveCurrentRadius = BossInitialShockwaveRadius;
+		if (ShockwaveChargeSFX != nullptr && GetWorld() != nullptr)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, ShockwaveChargeSFX.Get(), GetActorLocation(), 0.85f, 1.0f);
+		}
 		PushBossHUDStatus();
 		break;
 
@@ -864,6 +1111,10 @@ void AAscensionBossBase::EnterState(EBossState NewState)
 			{
 				BeamCenterYaw = Delta.Rotation().Yaw;
 			}
+		}
+		if (BeamTargetSirenSFX != nullptr && GetWorld() != nullptr)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, BeamTargetSirenSFX.Get(), GetActorLocation(), 0.82f, 1.0f);
 		}
 		PushBossHUDStatus();
 		break;
@@ -892,7 +1143,11 @@ void AAscensionBossBase::EnterState(EBossState NewState)
 		SpawnPhase2Drones(FMath::Max(1, Phase2DroneOffsets.Num()));
 		if (PhaseShiftSFX != nullptr && GetWorld() != nullptr)
 		{
-			UGameplayStatics::PlaySoundAtLocation(this, PhaseShiftSFX.Get(), GetActorLocation(), 1.15f, 0.56f);
+			UGameplayStatics::PlaySoundAtLocation(this, PhaseShiftSFX.Get(), GetActorLocation(), 1.15f, 0.85f);
+		}
+		if (PetalHydraulicSFX != nullptr && GetWorld() != nullptr)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, PetalHydraulicSFX.Get(), GetActorLocation() + FVector(0.0f, 0.0f, 320.0f), 0.95f, 1.0f);
 		}
 		if (AAscensionCharacter* PlayerChar = Cast<AAscensionCharacter>(UGameplayStatics::GetPlayerCharacter(this, 0)))
 		{
@@ -943,6 +1198,34 @@ float AAscensionBossBase::TakeDamage(float DamageAmount, FDamageEvent const& Dam
 
 	CurrentHealth = FMath::Clamp(CurrentHealth - AppliedDamage, 0.0f, MaxHealth);
 	HitFlashRemaining = HitFlashDuration;
+
+	if (DamageEvent.IsOfType(FPointDamageEvent::ClassID) && CombatTargetComp != nullptr)
+	{
+		const FPointDamageEvent& PointEvent = static_cast<const FPointDamageEvent&>(DamageEvent);
+		float EvalMult = 1.0f;
+		const ECombatHitResult ZoneResult = CombatTargetComp->EvaluateHit(PointEvent.HitInfo, EvalMult);
+		if (ZoneResult == ECombatHitResult::WeakPointCrit)
+		{
+			HitFlinchPitch = -8.5f;
+			const FVector LocalImpact = RotatingBodyPivot != nullptr
+				? RotatingBodyPivot->GetComponentTransform().InverseTransformPosition(PointEvent.HitInfo.ImpactPoint)
+				: FVector::ZeroVector;
+			HitFlinchYaw = (LocalImpact.Y >= 0.0f) ? -10.5f : 10.5f;
+			if (CritFlareVFX != nullptr)
+			{
+				UAscensionVFXLibrary::SpawnLumenSafeNiagaraAtLocation(this, CritFlareVFX.Get(), PointEvent.HitInfo.ImpactPoint, PointEvent.HitInfo.ImpactNormal.Rotation());
+			}
+		}
+		else if (ZoneResult == ECombatHitResult::ArmorDeflected)
+		{
+			HitShudderRemaining = 0.10f;
+			if (ArmorDeflectVFX != nullptr)
+			{
+				UAscensionVFXLibrary::SpawnLumenSafeNiagaraAtLocation(this, ArmorDeflectVFX.Get(), PointEvent.HitInfo.ImpactPoint, PointEvent.HitInfo.ImpactNormal.Rotation());
+			}
+		}
+	}
+
 	UpdateDynamicMaterials(0.0f);
 
 	if (CurrentHealth <= 0.0f)
@@ -1103,15 +1386,16 @@ void AAscensionBossBase::SetTopCoreExposed(bool bExposed)
 
 	if (TopCoreMesh != nullptr)
 	{
-		TopCoreMesh->SetRelativeLocation(bExposed ? TopCoreOpenRelLocation : TopCoreClosedRelLocation);
 		TopCoreMesh->SetVisibility(bExposed);
 		TopCoreMesh->SetCollisionEnabled(bExposed ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 	}
-
-	if (TopCoreShieldMesh != nullptr)
+	if (!bExposed)
 	{
-		TopCoreShieldMesh->SetRelativeLocation(bExposed ? TopShieldOpenRelLocation : TopShieldClosedRelLocation);
-		TopCoreShieldMesh->SetRelativeScale3D(bExposed ? FVector(0.75f, 0.75f, 0.45f) : FVector(1.55f, 1.55f, 0.72f));
+		PetalOpenAlpha = 0.0f;
+		if (TopCoreMesh != nullptr)
+		{
+			TopCoreMesh->SetRelativeLocation(TopCoreClosedRelLocation);
+		}
 	}
 }
 
@@ -1251,10 +1535,11 @@ void AAscensionBossBase::HandleBossDefeated()
 	CleanupAddsAndHazards();
 
 	SetActorEnableCollision(false);
-	if (RotatingBodyPivot != nullptr)
+	DefeatElapsed = 0.0f;
+	DefeatExplosionStage = 0;
+	if (ThrusterPlumeComp != nullptr)
 	{
-		RotatingBodyPivot->AddLocalRotation(FRotator(-28.0f, 18.0f, 12.0f));
-		RotatingBodyPivot->AddLocalOffset(FVector(0.0f, 0.0f, -55.0f));
+		ThrusterPlumeComp->Deactivate();
 	}
 
 	UpdateDynamicMaterials(0.0f);
@@ -1263,22 +1548,32 @@ void AAscensionBossBase::HandleBossDefeated()
 	const FVector BossLoc = GetActorLocation();
 	if (World != nullptr)
 	{
+		AAscensionStylizedFXActor::SpawnExpandingRing(
+			World,
+			BossLoc + FVector(0.0f, 0.0f, 200.0f),
+			FRotator::ZeroRotator,
+			FLinearColor(1.0f, 0.65f, 0.16f, 1.0f),
+			32.0f,
+			380.0f,
+			14.0f,
+			0.45f);
 		if (DefeatVFX != nullptr)
 		{
-			if (UNiagaraComponent* VFX = UNiagaraFunctionLibrary::SpawnSystemAtLocation(
-				World, DefeatVFX.Get(), BossLoc + FVector(0.0f, 0.0f, 200.0f)))
-			{
-				VFX->SetAffectDynamicIndirectLighting(false);
-			}
+			UAscensionVFXLibrary::SpawnLumenSafeNiagaraAtLocation(this, DefeatVFX.Get(), BossLoc + FVector(0.0f, 0.0f, 200.0f), FRotator::ZeroRotator, FVector(1.4f));
 		}
 		if (DefeatSFX != nullptr)
 		{
-			UGameplayStatics::PlaySoundAtLocation(this, DefeatSFX.Get(), BossLoc, 1.2f, 0.45f);
+			UGameplayStatics::PlaySoundAtLocation(this, DefeatSFX.Get(), BossLoc, 1.2f, 0.85f);
+		}
+		if (VictoryFanfareSFX != nullptr)
+		{
+			UGameplayStatics::PlaySound2D(this, VictoryFanfareSFX.Get(), 0.72f, 1.0f);
 		}
 	}
 
 	if (AAscensionCharacter* PlayerChar = Cast<AAscensionCharacter>(UGameplayStatics::GetPlayerCharacter(this, 0)))
 	{
+		PlayerChar->LockCompletedRunTime();
 		PlayerChar->SetBossCinematicState(false, nullptr);
 	}
 
@@ -1352,6 +1647,308 @@ void AAscensionBossBase::UpdateDynamicMaterials(float DeltaTime)
 		TopCoreMID->SetVectorParameterValue(TEXT("EmissiveColor"), FLinearColor(0.22f, 0.92f, 1.0f, 1.0f));
 		TopCoreMID->SetScalarParameterValue(TEXT("GlowIntensity"), CoreGlow);
 		TopCoreMID->SetScalarParameterValue(TEXT("HitFlash"), FlashAlpha);
+	}
+
+	if (VisorOpticMID != nullptr)
+	{
+		float OpticGlow = 0.06f;
+		if (CurrentState == EBossState::IntroReveal)
+		{
+			const float RevealAlpha = FMath::Clamp(StateElapsed / FMath::Max(0.8f, IntroRevealDuration), 0.0f, 1.0f);
+			OpticGlow = RevealAlpha < 0.45f ? 0.10f : FMath::Lerp(0.15f, 2.5f, (RevealAlpha - 0.45f) / 0.55f);
+		}
+		else if (CurrentState == EBossState::Defeated)
+		{
+			OpticGlow = (DefeatElapsed < 1.1f) ? (FMath::Abs(FMath::Sin(DefeatElapsed * 28.0f)) * 1.2f) : 0.02f;
+		}
+		else if (CurrentState != EBossState::Dormant)
+		{
+			OpticGlow = (CurrentPhase >= 2 ? 2.35f : 1.95f) + FlashAlpha * 1.2f;
+		}
+		const FLinearColor VisorColor = (CurrentPhase >= 2)
+			? FLinearColor(1.0f, 0.22f, 0.08f, 1.0f)
+			: FLinearColor(1.0f, 0.45f, 0.10f, 1.0f);
+		VisorOpticMID->SetVectorParameterValue(TEXT("EmissiveColor"), VisorColor);
+		VisorOpticMID->SetScalarParameterValue(TEXT("GlowIntensity"), OpticGlow);
+		VisorOpticMID->SetScalarParameterValue(TEXT("HitFlash"), FlashAlpha);
+	}
+}
+
+void AAscensionBossBase::UpdateArticulatedPose(float DeltaTime)
+{
+	HitFlinchPitch = FMath::FInterpTo(HitFlinchPitch, 0.0f, DeltaTime, 12.0f);
+	HitFlinchYaw = FMath::FInterpTo(HitFlinchYaw, 0.0f, DeltaTime, 12.0f);
+	if (HitShudderRemaining > 0.0f)
+	{
+		HitShudderRemaining = FMath::Max(0.0f, HitShudderRemaining - DeltaTime);
+	}
+
+	// Spin flank reactor turbines & Phase 2 top core crystal
+	const float TurbineSpeed = (CurrentState == EBossState::Dormant || CurrentState == EBossState::Defeated)
+		? 15.0f
+		: (CurrentPhase >= 2 ? 320.0f : 175.0f);
+	if (LeftFlankWeakPointMesh != nullptr)
+	{
+		LeftFlankWeakPointMesh->AddLocalRotation(FRotator(TurbineSpeed * DeltaTime, 0.0f, 0.0f));
+	}
+	if (RightFlankWeakPointMesh != nullptr)
+	{
+		RightFlankWeakPointMesh->AddLocalRotation(FRotator(-TurbineSpeed * DeltaTime, 0.0f, 0.0f));
+	}
+	if (TopCoreMesh != nullptr && bTopCoreExposed && CurrentState != EBossState::Defeated)
+	{
+		TopCoreMesh->AddLocalRotation(FRotator(45.0f * DeltaTime, 140.0f * DeltaTime, 25.0f * DeltaTime));
+	}
+
+	// Smoothly hinge 4 Top Carapace Armor Petals open in Phase 2
+	const float TargetPetalAlpha = bTopCoreExposed ? 1.0f : 0.0f;
+	PetalOpenAlpha = FMath::FInterpTo(PetalOpenAlpha, TargetPetalAlpha, DeltaTime, 5.2f);
+	const float PetalHingePitch = FMath::Lerp(0.0f, -78.0f, FMath::InterpEaseInOut(0.0f, 1.0f, PetalOpenAlpha, 2.0f));
+	USceneComponent* PetalPivots[4] = {
+		TopPetalPivot_0.Get(),
+		TopPetalPivot_1.Get(),
+		TopPetalPivot_2.Get(),
+		TopPetalPivot_3.Get()
+	};
+	for (int32 i = 0; i < 4; ++i)
+	{
+		if (PetalPivots[i] != nullptr)
+		{
+			const float YawDeg = static_cast<float>(i) * 90.0f;
+			PetalPivots[i]->SetRelativeRotation(FRotator(PetalHingePitch, YawDeg, 0.0f));
+		}
+	}
+	if (TopCoreMesh != nullptr && bTopCoreExposed)
+	{
+		const FVector DesiredCoreLoc = FMath::Lerp(TopCoreClosedRelLocation, TopCoreOpenRelLocation, PetalOpenAlpha)
+			+ FVector(0.0f, 0.0f, FMath::Sin(AnimClock * 3.2f) * 6.0f);
+		TopCoreMesh->SetRelativeLocation(DesiredCoreLoc);
+	}
+
+	// Head / Visor tracks player pitch & subtle local yaw offset
+	if (HeadVisorPivot != nullptr && RotatingBodyPivot != nullptr)
+	{
+		FRotator TargetHeadRot = FRotator::ZeroRotator;
+		if (CurrentState == EBossState::Dormant)
+		{
+			TargetHeadRot = FRotator(-24.0f, 0.0f, 0.0f);
+		}
+		else if (CurrentState == EBossState::Defeated)
+		{
+			TargetHeadRot = FRotator(-38.0f, 12.0f, -14.0f);
+		}
+		else if (const AActor* PlayerActor = UGameplayStatics::GetPlayerCharacter(this, 0))
+		{
+			const FVector ToPlayer = PlayerActor->GetActorLocation() - HeadVisorPivot->GetComponentLocation();
+			if (!ToPlayer.IsNearlyZero())
+			{
+				const FRotator WorldLook = ToPlayer.Rotation();
+				const FRotator BodyWorld = RotatingBodyPivot->GetComponentRotation();
+				TargetHeadRot.Pitch = FMath::Clamp(FRotator::NormalizeAxis(WorldLook.Pitch), -32.0f, 26.0f);
+				TargetHeadRot.Yaw = FMath::Clamp(FRotator::NormalizeAxis(WorldLook.Yaw - BodyWorld.Yaw), -35.0f, 35.0f);
+			}
+		}
+		HeadVisorPivot->SetRelativeRotation(FMath::RInterpTo(HeadVisorPivot->GetRelativeRotation(), TargetHeadRot, DeltaTime, 7.5f));
+	}
+
+	// Compute target state keyframe pose for Torso, HoverZ, Left/Right Shoulders & Forearms
+	FRotator TargetLeftShoulder = FRotator::ZeroRotator;
+	FRotator TargetRightShoulder = FRotator::ZeroRotator;
+	FRotator TargetLeftForearm = FRotator::ZeroRotator;
+	FRotator TargetRightForearm = FRotator::ZeroRotator;
+	FRotator TargetTorsoRot = FRotator::ZeroRotator;
+	float TargetHoverZ = 0.0f;
+	float InterpSpeed = 8.5f;
+
+	switch (CurrentState)
+	{
+	case EBossState::Dormant:
+		TargetLeftShoulder = FRotator(-22.0f, 28.0f, 18.0f);
+		TargetRightShoulder = FRotator(-22.0f, -28.0f, -18.0f);
+		TargetLeftForearm = FRotator(-35.0f, 32.0f, 0.0f);
+		TargetRightForearm = FRotator(-35.0f, -32.0f, 0.0f);
+		TargetTorsoRot = FRotator(-10.0f, 0.0f, 0.0f);
+		break;
+
+	case EBossState::IntroReveal:
+	{
+		const float Alpha = FMath::Clamp(StateElapsed / FMath::Max(0.8f, IntroRevealDuration), 0.0f, 1.0f);
+		if (Alpha < 0.55f)
+		{
+			// Rising folded posture
+			TargetLeftShoulder = FRotator(-24.0f, 32.0f, 20.0f);
+			TargetRightShoulder = FRotator(-24.0f, -32.0f, -20.0f);
+			TargetLeftForearm = FRotator(-42.0f, 38.0f, 0.0f);
+			TargetRightForearm = FRotator(-42.0f, -38.0f, 0.0f);
+			TargetTorsoRot = FRotator(-12.0f, FMath::Sin(Alpha * PI * 2.0f) * 14.0f, 0.0f);
+		}
+		else if (Alpha < 0.78f)
+		{
+			// Power-up coil inward
+			TargetLeftShoulder = FRotator(14.0f, 24.0f, 15.0f);
+			TargetRightShoulder = FRotator(14.0f, -24.0f, -15.0f);
+			TargetLeftForearm = FRotator(28.0f, 44.0f, 0.0f);
+			TargetRightForearm = FRotator(28.0f, -44.0f, 0.0f);
+			TargetTorsoRot = FRotator(6.0f, -12.0f, 0.0f);
+			InterpSpeed = 10.0f;
+		}
+		else
+		{
+			// Slam unfold heroic roar pose!
+			TargetLeftShoulder = FRotator(18.0f, -34.0f, -24.0f);
+			TargetRightShoulder = FRotator(18.0f, 34.0f, 24.0f);
+			TargetLeftForearm = FRotator(-18.0f, -26.0f, -12.0f);
+			TargetRightForearm = FRotator(-18.0f, 26.0f, 12.0f);
+			TargetTorsoRot = FRotator(10.0f, 0.0f, 0.0f);
+			InterpSpeed = 16.0f;
+		}
+		break;
+	}
+
+	case EBossState::IdleRecover:
+	{
+		const float Breath = FMath::Sin(AnimClock * 2.2f);
+		TargetHoverZ = Breath * 14.0f;
+		TargetTorsoRot = FRotator(-5.0f + Breath * 2.0f, 0.0f, FMath::Cos(AnimClock * 1.4f) * 2.0f);
+		TargetLeftShoulder = FRotator(Breath * 4.0f, -8.0f, -6.0f);
+		TargetRightShoulder = FRotator(Breath * 4.0f, 8.0f, 6.0f);
+		TargetLeftForearm = FRotator(8.0f + Breath * 5.0f, 10.0f, 0.0f);
+		TargetRightForearm = FRotator(8.0f + Breath * 5.0f, -10.0f, 0.0f);
+		InterpSpeed = 6.5f;
+		break;
+	}
+
+	case EBossState::TelegraphShockwave:
+	{
+		// Pull both heavy forearm cannons high overhead while rising
+		TargetHoverZ = 48.0f;
+		TargetTorsoRot = FRotator(14.0f, 0.0f, 0.0f);
+		TargetLeftShoulder = FRotator(64.0f, -16.0f, -22.0f);
+		TargetRightShoulder = FRotator(64.0f, 16.0f, 22.0f);
+		TargetLeftForearm = FRotator(42.0f, 18.0f, 0.0f);
+		TargetRightForearm = FRotator(42.0f, -18.0f, 0.0f);
+		InterpSpeed = 11.0f;
+		break;
+	}
+
+	case EBossState::ShockwaveActive:
+	{
+		// Violent dual forearm slam downward onto pedestal, then settle
+		const float SlamSettle = FMath::Clamp(StateElapsed / 0.55f, 0.0f, 1.0f);
+		TargetHoverZ = FMath::Lerp(-32.0f, -6.0f, SlamSettle);
+		TargetTorsoRot = FRotator(FMath::Lerp(-20.0f, -6.0f, SlamSettle), 0.0f, 0.0f);
+		TargetLeftShoulder = FRotator(FMath::Lerp(-44.0f, -12.0f, SlamSettle), -10.0f, -10.0f);
+		TargetRightShoulder = FRotator(FMath::Lerp(-44.0f, -12.0f, SlamSettle), 10.0f, 10.0f);
+		TargetLeftForearm = FRotator(FMath::Lerp(-36.0f, -8.0f, SlamSettle), 12.0f, 0.0f);
+		TargetRightForearm = FRotator(FMath::Lerp(-36.0f, -8.0f, SlamSettle), -12.0f, 0.0f);
+		InterpSpeed = 20.0f;
+		break;
+	}
+
+	case EBossState::TelegraphBeam:
+	{
+		// Lock torso, raise Right Cannon Arm horizontally aiming forward, brace Left Arm back
+		TargetHoverZ = 10.0f;
+		TargetTorsoRot = FRotator(-3.0f, -12.0f, 4.0f);
+		TargetRightShoulder = FRotator(14.0f, 8.0f, 10.0f);
+		TargetRightForearm = FRotator(12.0f, 10.0f, 0.0f);
+		TargetLeftShoulder = FRotator(-18.0f, -24.0f, -16.0f);
+		TargetLeftForearm = FRotator(-22.0f, -18.0f, 0.0f);
+		InterpSpeed = 11.5f;
+		break;
+	}
+
+	case EBossState::BeamSweepActive:
+	{
+		const float RecoilVib = FMath::Sin(AnimClock * 46.0f) * 2.2f;
+		TargetHoverZ = 8.0f;
+		TargetTorsoRot = FRotator(-4.0f + RecoilVib * 0.4f, -8.0f, 3.0f);
+		TargetRightShoulder = FRotator(16.0f + RecoilVib, 4.0f, 12.0f);
+		TargetRightForearm = FRotator(14.0f + RecoilVib, 6.0f, 0.0f);
+		TargetLeftShoulder = FRotator(-22.0f, -30.0f, -18.0f);
+		TargetLeftForearm = FRotator(-24.0f, -20.0f, 0.0f);
+		InterpSpeed = 15.0f;
+		break;
+	}
+
+	case EBossState::PhaseTransition:
+	{
+		const float Alpha = FMath::Clamp(StateElapsed / FMath::Max(0.4f, PhaseTransitionDuration), 0.0f, 1.0f);
+		if (Alpha < 0.38f)
+		{
+			// High lift & chest clutch
+			TargetHoverZ = 68.0f;
+			TargetTorsoRot = FRotator(-14.0f, 0.0f, 0.0f);
+			TargetLeftShoulder = FRotator(18.0f, 38.0f, 22.0f);
+			TargetRightShoulder = FRotator(18.0f, -38.0f, -22.0f);
+			TargetLeftForearm = FRotator(32.0f, 48.0f, 0.0f);
+			TargetRightForearm = FRotator(32.0f, -48.0f, 0.0f);
+			InterpSpeed = 12.0f;
+		}
+		else
+		{
+			// Protective blast & arms beckon outward as 4 petals open and 3 drones warp in
+			TargetHoverZ = 42.0f;
+			TargetTorsoRot = FRotator(14.0f, 0.0f, 0.0f);
+			TargetLeftShoulder = FRotator(28.0f, -42.0f, -28.0f);
+			TargetRightShoulder = FRotator(28.0f, 42.0f, 28.0f);
+			TargetLeftForearm = FRotator(14.0f, -32.0f, -15.0f);
+			TargetRightForearm = FRotator(14.0f, 32.0f, 15.0f);
+			InterpSpeed = 16.0f;
+		}
+		break;
+	}
+
+	case EBossState::Defeated:
+	{
+		const float CollapseAlpha = FMath::Clamp(DefeatElapsed / 1.35f, 0.0f, 1.0f);
+		const float Jitter = (1.0f - CollapseAlpha) * FMath::Sin(DefeatElapsed * 55.0f) * 7.5f;
+		TargetHoverZ = FMath::Lerp(0.0f, -68.0f, FMath::InterpEaseIn(0.0f, 1.0f, CollapseAlpha, 2.0f));
+		TargetTorsoRot = FRotator(FMath::Lerp(4.0f, -32.0f, CollapseAlpha) + Jitter, Jitter * 0.8f, FMath::Lerp(0.0f, 11.0f, CollapseAlpha));
+		TargetLeftShoulder = FRotator(FMath::Lerp(0.0f, -48.0f, CollapseAlpha), -10.0f, -8.0f);
+		TargetRightShoulder = FRotator(FMath::Lerp(0.0f, -52.0f, CollapseAlpha), 10.0f, 8.0f);
+		TargetLeftForearm = FRotator(FMath::Lerp(0.0f, -44.0f, CollapseAlpha), 0.0f, 0.0f);
+		TargetRightForearm = FRotator(FMath::Lerp(0.0f, -46.0f, CollapseAlpha), 0.0f, 0.0f);
+		InterpSpeed = 9.5f;
+		break;
+	}
+	}
+
+	SmoothedLeftShoulderRot = FMath::RInterpTo(SmoothedLeftShoulderRot, TargetLeftShoulder, DeltaTime, InterpSpeed);
+	SmoothedRightShoulderRot = FMath::RInterpTo(SmoothedRightShoulderRot, TargetRightShoulder, DeltaTime, InterpSpeed);
+	SmoothedLeftForearmRot = FMath::RInterpTo(SmoothedLeftForearmRot, TargetLeftForearm, DeltaTime, InterpSpeed);
+	SmoothedRightForearmRot = FMath::RInterpTo(SmoothedRightForearmRot, TargetRightForearm, DeltaTime, InterpSpeed);
+	SmoothedTorsoPoseRot = FMath::RInterpTo(SmoothedTorsoPoseRot, TargetTorsoRot, DeltaTime, InterpSpeed);
+	SmoothedBodyHoverZ = FMath::FInterpTo(SmoothedBodyHoverZ, TargetHoverZ, DeltaTime, InterpSpeed);
+
+	const FVector ShudderOffset = (HitShudderRemaining > 0.0f)
+		? FVector(FMath::RandRange(-3.5f, 3.5f), FMath::RandRange(-3.5f, 3.5f), 0.0f)
+		: FVector::ZeroVector;
+	const FRotator FlinchRot(HitFlinchPitch, HitFlinchYaw, 0.0f);
+
+	if (RotatingBodyPivot != nullptr && CurrentState != EBossState::Dormant && CurrentState != EBossState::IntroReveal)
+	{
+		RotatingBodyPivot->SetRelativeLocation(FVector(0.0f, 0.0f, SmoothedBodyHoverZ) + ShudderOffset);
+	}
+	if (TorsoArmorMesh != nullptr)
+	{
+		TorsoArmorMesh->SetRelativeRotation(SmoothedTorsoPoseRot + FlinchRot);
+	}
+	if (LeftShoulderPivot != nullptr)
+	{
+		LeftShoulderPivot->SetRelativeRotation(SmoothedLeftShoulderRot + FlinchRot * 0.5f);
+	}
+	if (RightShoulderPivot != nullptr)
+	{
+		RightShoulderPivot->SetRelativeRotation(SmoothedRightShoulderRot + FlinchRot * 0.5f);
+	}
+	if (LeftForearmPivot != nullptr)
+	{
+		LeftForearmPivot->SetRelativeRotation(SmoothedLeftForearmRot);
+	}
+	if (RightForearmPivot != nullptr)
+	{
+		RightForearmPivot->SetRelativeRotation(SmoothedRightForearmRot);
 	}
 }
 

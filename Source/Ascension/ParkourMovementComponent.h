@@ -35,6 +35,11 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FParkourWallRunEndedSignature);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FParkourGrappleStartedSignature, FVector, Target);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FParkourGrappleEndedSignature);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FParkourGrappleFailedSignature);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FParkourGrappleCastSignature, FVector, StartLocation, FVector, TargetLocation);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FParkourJumpExecutedSignature, bool, bIsAirJump, FVector, JumpLocation);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FParkourSlideStartedSignature, FVector, SlideLocation, float, EntrySpeed);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FParkourSlideEndedSignature);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FParkourMantleExecutedSignature, FVector, LedgeLocation);
 
 UCLASS(ClassGroup=(Movement), meta=(BlueprintSpawnableComponent))
 class ASCENSION_API UParkourMovementComponent : public UCharacterMovementComponent
@@ -65,6 +70,21 @@ public:
 
     UPROPERTY(BlueprintAssignable, Category="Parkour|Grapple")
     FParkourGrappleFailedSignature OnGrappleFailed;
+
+    UPROPERTY(BlueprintAssignable, Category="Parkour|Grapple")
+    FParkourGrappleCastSignature OnGrappleCast;
+
+    UPROPERTY(BlueprintAssignable, Category="Parkour|Events")
+    FParkourJumpExecutedSignature OnJumpExecuted;
+
+    UPROPERTY(BlueprintAssignable, Category="Parkour|Events")
+    FParkourSlideStartedSignature OnSlideStarted;
+
+    UPROPERTY(BlueprintAssignable, Category="Parkour|Events")
+    FParkourSlideEndedSignature OnSlideEnded;
+
+    UPROPERTY(BlueprintAssignable, Category="Parkour|Events")
+    FParkourMantleExecutedSignature OnLedgeMantled;
 
     const FParkourTuning& GetTuning() const;
 
@@ -97,6 +117,18 @@ public:
 
     UFUNCTION(BlueprintPure, Category="Parkour")
     float GetWallClimbRemainingTime() const;
+
+    UFUNCTION(BlueprintPure, Category="Parkour")
+    float GetWallClimbStaminaFraction() const;
+
+    UFUNCTION(BlueprintPure, Category="Parkour|Wall Run")
+    EWallRunSide GetCurrentWallRunSide() const { return CurrentWallRunSide; }
+
+    UFUNCTION(BlueprintPure, Category="Parkour|Wall Run")
+    FVector GetCurrentWallNormal() const { return WallNormal; }
+
+    UFUNCTION(BlueprintPure, Category="Parkour|Grapple")
+    bool GetAimedGrapplePreviewTarget(FVector& OutWorldTarget, float& OutDistanceCm) const;
 
     UFUNCTION(BlueprintPure, Category="Parkour")
     FString GetMovementStateDebugString() const;

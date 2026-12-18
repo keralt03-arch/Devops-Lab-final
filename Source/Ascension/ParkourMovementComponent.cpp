@@ -101,6 +101,22 @@ float UParkourMovementComponent::GetWallClimbRemainingTime() const
     return FMath::Max(0.0f, GetTuning().MaxWallClimbDuration - CurrentWallClimbTime);
 }
 
+float UParkourMovementComponent::GetWallClimbStaminaFraction() const
+{
+    if (!IsWallClimbing())
+    {
+        return 1.0f;
+    }
+    const FParkourTuning& Tuning = GetTuning();
+    const float DistFrac = Tuning.MaxWallClimbHeight > KINDA_SMALL_NUMBER
+        ? FMath::Clamp(1.0f - (CurrentWallClimbDistance / Tuning.MaxWallClimbHeight), 0.0f, 1.0f)
+        : 1.0f;
+    const float TimeFrac = Tuning.MaxWallClimbDuration > KINDA_SMALL_NUMBER
+        ? FMath::Clamp(1.0f - (CurrentWallClimbTime / Tuning.MaxWallClimbDuration), 0.0f, 1.0f)
+        : 1.0f;
+    return FMath::Min(DistFrac, TimeFrac);
+}
+
 FString UParkourMovementComponent::GetMovementStateDebugString() const
 {
     const TCHAR* ModeName = TEXT("Walking");
@@ -592,9 +608,18 @@ void UParkourMovementComponent::OnMovementModeChanged(EMovementMode PreviousMove
 
     Super::OnMovementModeChanged(PreviousMovementMode, PreviousCustomMode);
 
-    if (bWasSliding && !IsSliding() && !bSlideInputHeld && CharacterOwner != nullptr)
+    if (bWasSliding && !IsSliding())
     {
-        CharacterOwner->UnCrouch();
+        if (!bSlideInputHeld && CharacterOwner != nullptr)
+        {
+            CharacterOwner->UnCrouch();
+        }
+        OnSlideEnded.Broadcast();
+    }
+    if (!bWasSliding && IsSliding())
+    {
+        const FVector Loc = UpdatedComponent != nullptr ? UpdatedComponent->GetComponentLocation() : FVector::ZeroVector;
+        OnSlideStarted.Broadcast(Loc, Velocity.Size2D());
     }
 
     if (bWasWallRunning && !IsWallRunning())
@@ -908,6 +933,10 @@ bool UParkourMovementComponent::HandleJumpPressed()
     {
         Velocity.Z = ComputeJumpZForHeight(GetTuning().FirstJumpHeight);
         SetMovementMode(MOVE_Falling);
+        if (UpdatedComponent != nullptr)
+        {
+            OnJumpExecuted.Broadcast(false, UpdatedComponent->GetComponentLocation());
+        }
         return true;
     }
     if (IsWallRunning())
@@ -956,6 +985,10 @@ void UParkourMovementComponent::ExecuteDoubleJump()
     Velocity.Z = ComputeJumpZForHeight(GetTuning().SecondJumpHeight);
     --RemainingAirJumps;
     SetMovementMode(MOVE_Falling);
+    if (UpdatedComponent != nullptr)
+    {
+        OnJumpExecuted.Broadcast(true, UpdatedComponent->GetComponentLocation());
+    }
 }
 
 float UParkourMovementComponent::ComputeJumpZForHeight(float TargetHeightCm) const
@@ -1088,6 +1121,10 @@ void UParkourMovementComponent::DetachWallRun(bool bWallJump)
         ResetAirJumps();
     }
     SetMovementMode(MOVE_Falling);
+    if (bWallJump && UpdatedComponent != nullptr)
+    {
+        OnJumpExecuted.Broadcast(false, UpdatedComponent->GetComponentLocation());
+    }
 }
 
 void UParkourMovementComponent::TryStartWallClimb()
@@ -1287,6 +1324,7 @@ bool UParkourMovementComponent::TryLedgeVault(bool bAllowHighReach)
     WallMantleTargetLocation = TargetLocation;
     WallMantleExitDirection = IntoWallDir;
     Velocity = FVector::ZeroVector;
+    OnLedgeMantled.Broadcast(LedgeTopHit.ImpactPoint);
     return true;
 }
 
@@ -1349,6 +1387,10 @@ void UParkourMovementComponent::DetachWallClimb(bool bWallJump)
         ResetAirJumps();
     }
     SetMovementMode(MOVE_Falling);
+    if (bWallJump && UpdatedComponent != nullptr)
+    {
+        OnJumpExecuted.Broadcast(false, UpdatedComponent->GetComponentLocation());
+    }
 }
 
 bool UParkourMovementComponent::TraceGrappleTarget(FHitResult& OutHit, FVector& OutStart, FVector& OutEnd) const
@@ -1383,6 +1425,36 @@ bool UParkourMovementComponent::CanGrappleCurrentAim() const
     FVector TraceStart;
     FVector TraceEnd;
     return TraceGrappleTarget(Hit, TraceStart, TraceEnd) && IsValidGrappleHit(Hit);
+}
+
+bool UParkourMovementComponent::GetAimedGrapplePreviewTarget(FVector& OutWorldTarget, float& OutDistanceCm) const
+{
+    OutWorldTarget = FVector::ZeroVector;
+    OutDistanceCm = 0.0f;
+
+    FHitResult Hit;
+    FVector TraceStart;
+    FVector TraceEnd;
+    if (!TraceGrappleTarget(Hit, TraceStart, TraceEnd) || !IsValidGrappleHit(Hit))
+    {
+        return false;
+    }
+
+    FVector TargetLoc = Hit.ImpactPoint;
+    if (const AActor* HitActor = Hit.GetActor())
+    {
+        if (const UCombatTargetComponent* CombatTarget = HitActor->FindComponentByClass<UCombatTargetComponent>())
+        {
+            if (CombatTarget->GrappleAttachComponent != nullptr || CombatTarget->GrappleSocketName != NAME_None)
+            {
+                TargetLoc = CombatTarget->GetGrappleAttachWorldLocation(Hit.ImpactPoint);
+            }
+        }
+    }
+
+    OutWorldTarget = TargetLoc;
+    OutDistanceCm = FVector::Distance(TraceStart, TargetLoc);
+    return true;
 }
 
 float UParkourMovementComponent::GetGrappleExtendAlpha() const
@@ -1584,6 +1656,7 @@ void UParkourMovementComponent::FireGrappleHook()
         FMath::Max(Tuning.GrappleMinCastDuration, Tuning.GrappleMaxCastDuration));
     GrappleExtendElapsed = 0.0f;
     bGrappleExtending = true;
+    OnGrappleCast.Broadcast(LastGrappleTraceStart, GrappleTarget);
 
     if (bDebugEnabled && GEngine != nullptr)
     {
